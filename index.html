@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Dra. Faber | Clinical Hub</title>
+<style>
+:root{color-scheme:dark;--bg:#101b1f;--panel:#19282e;--teal:#91ddd5;--gold:#dfc8a5;--ink:#f0f7f6;--muted:#b4c9c9;--line:#365057}
+*{box-sizing:border-box}body{margin:0;font:16px/1.55 system-ui,sans-serif;background:var(--bg);color:var(--ink)}main{max-width:1180px;margin:auto;padding:clamp(16px,4vw,44px)}h1,h2,h3,p{margin:0}h1{font-size:clamp(2.15rem,6vw,3.6rem);line-height:1.1;letter-spacing:-.045em}h2{font-size:1.45rem;margin-bottom:16px}h3{font-size:1.1rem;line-height:1.3}.brand{color:var(--gold);letter-spacing:.15em;text-transform:uppercase;font-size:.8rem;font-weight:700}.hero{background:#123c43;border:1px solid #497175;border-radius:24px;padding:clamp(22px,5vw,52px);display:grid;gap:12px}.hero p{max-width:720px;color:#dbefed}.nav{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}a{color:var(--teal);text-underline-offset:4px}a:focus-visible{outline:3px solid var(--gold);outline-offset:4px}nav a{padding:6px 12px;border:1px solid #5a8588;border-radius:99px;text-decoration:none;font-size:.85rem}.notice{margin:18px 0 28px;padding:15px 18px;border:1px solid #8d795a;border-left:4px solid var(--gold);border-radius:12px;color:#f5e5cd;background:#292824}.notice strong{display:block}.section{margin:30px 0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px}.tile{display:flex;flex-direction:column;align-items:flex-start;gap:11px;padding:20px;background:var(--panel);border:1px solid var(--line);border-radius:18px;min-height:176px}.tile p,.muted{color:var(--muted);font-size:.93rem}.tag{font-size:.75rem;color:var(--teal);border:1px solid #467b79;border-radius:99px;padding:3px 10px}.planned .tag{color:var(--muted);border-color:var(--line)}.open{margin-top:auto;display:inline-flex;align-items:center;gap:7px;text-decoration:none;color:#102724;background:var(--teal);padding:10px 14px;border-radius:8px;font-weight:700}.open:hover{background:#b1eee8}.mini{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:10px}.mini div{border:1px solid var(--line);padding:14px;border-radius:12px}.mini strong{display:block;color:var(--gold)}footer{border-top:1px solid var(--line);padding:20px 0;color:var(--muted);font-size:.85rem}footer p{margin-top:8px}.skip{position:absolute;left:-10000px}.skip:focus{left:12px;top:12px;z-index:1;background:var(--bg);padding:10px}
+</style>
+</head>
+<body>
+<a class="skip" href="#modules">Ir a herramientas</a>
+<main>
+<header class="hero">
+<p class="brand">Dra. Faber · Health Tech</p>
+<h1>Faber Clinical Hub</h1>
+<p>Medicina regenerativa, funcional, integrativa y longevidad. Centro de navegación para las herramientas de evaluación y seguimiento clínico.</p>
+<nav class="nav" aria-label="Secciones del portal"><a href="#modules">Herramientas</a><a href="#identity">Identidad clínica</a><a href="#roadmap">Próximos módulos</a><a href="#security">Seguridad</a></nav>
+</header>
+<aside class="notice"><strong>Entorno de desarrollo · versión 0.1</strong> Utilice únicamente datos ficticios en todas las herramientas enlazadas. Este portal no inicia sesión, no recopila datos ni comparte todavía la identidad del paciente entre aplicaciones. No es una historia clínica habilitada para uso asistencial.</aside>
+<section class="section" id="modules"><h2>Herramientas disponibles para pruebas</h2>
+<div class="grid">
+<article class="tile"><span class="tag">v1.0 · prototipo</span><h3>Faber Lab</h3><p>Evaluación de laboratorio, tendencias y apoyo al análisis clínico funcional.</p><a class="open" href="https://drafaberec.github.io/faber-lab/faber-lab-v10.html" target="_blank" rel="noopener noreferrer">Abrir Faber Lab ↗</a></article>
+<article class="tile"><span class="tag">v0.5 · prototipo</span><h3>Faber PhenoAge</h3><p>Estimación de edad fenotípica mediante el conjunto de biomarcadores requeridos; no equivale a diagnóstico ni longevidad individual.</p><a class="open" href="https://drafaberec.github.io/faber-bioage/faber-phenoage-v05.html" target="_blank" rel="noopener noreferrer">Abrir PhenoAge ↗</a></article>
+<article class="tile"><span class="tag">v1.0 · prototipo</span><h3>Faber BodyTrack</h3><p>Evaluación de composición corporal y seguimiento de cambios antropométricos.</p><a class="open" href="https://drafaberec.github.io/faber-bodytrack/faber-bodytrack-v10.html" target="_blank" rel="noopener noreferrer">Abrir BodyTrack ↗</a></article>
+</div></section>
+<section class="section" id="identity"><h2>Identidad clínica compartida</h2><div class="tile"><span class="tag">Diseño de integración</span><h3>Un paciente · un código permanente</h3><p>El registro central existe en la base de datos de desarrollo. La conexión de las interfaces, la verificación de identidad y el inicio de sesión compartido siguen pendientes. El código no sustituirá la autenticación.</p><div class="mini"><div><strong>Identificación</strong> Registro único</div><div><strong>Seguimiento</strong> Resultados por fecha</div><div><strong>Autorización</strong> Acceso según permisos</div></div></div></section>
+<section class="section" id="roadmap"><h2>Próximos módulos</h2><div class="grid">
+<article class="tile planned"><span class="tag">Planificado</span><h3>Faber Longeva</h3><p>Sistema nervioso, energía celular, digestión, hormonas y salud muscular.</p></article>
+<article class="tile planned"><span class="tag">Planificado</span><h3>Faber Inflammation Score</h3><p>Cuestionario de síntomas exploratorio; no es una escala diagnóstica validada.</p></article>
+<article class="tile planned"><span class="tag">Planificado</span><h3>Faber History</h3><p>Historia clínica longitudinal, documentos originales, resultados y evolución.</p></article>
+<article class="tile planned"><span class="tag">Planificado</span><h3>Faber Rx &amp; Certificates</h3><p>Recetas y certificados sujetos a revisión y firma del profesional.</p></article>
+<article class="tile planned"><span class="tag">Planificado</span><h3>Faber Protocols &amp; Treatment</h3><p>Planes terapéuticos y propuestas de apoyo sujetas a aprobación médica.</p></article>
+<article class="tile planned"><span class="tag">Planificado</span><h3>Faber Agenda &amp; Costs</h3><p>Organización de citas, procedimientos, insumos y costos.</p></article>
+</div></section>
+<section class="section" id="security"><h2>Seguridad y continuidad</h2><div class="grid"><article class="tile"><span class="tag">Pruebas iniciales</span><h3>Faber Security</h3><p>Controles de asignación, doble factor y almacenamiento privado instalados en desarrollo. Pendiente validación con sesiones auténticas y revisión de seguridad.</p></article><article class="tile planned"><span class="tag">Procedimiento documentado</span><h3>Faber Backup</h3><p>Respaldo independiente cifrado y restauración integral pendientes de ejecución y comprobación.</p></article></div></section>
+<footer><p class="brand">Dra. Faber · Medicina General</p><p>Medicina Regenerativa, Funcional e Integrativa y Longevidad.</p><p>Prototipo educativo y técnico. No introduzca datos reales ni utilice resultados sin valoración clínica.</p></footer>
+</main>
+</body>
+</html>
