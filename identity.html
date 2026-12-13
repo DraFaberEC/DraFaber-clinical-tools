@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.jsdelivr.net; connect-src https://dbwjwmbfhrxnnbvcpaum.supabase.co; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>Faber Identity · Prototipo</title>
+<style>
+:root{color-scheme:dark;--bg:#101b1f;--panel:#19282e;--teal:#91ddd5;--gold:#dfc8a5;--ink:#f0f7f6;--muted:#b4c9c9;--line:#365057}*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;font:16px/1.55 system-ui,sans-serif;background:var(--bg);color:var(--ink)}main{max-width:850px;margin:auto;padding:clamp(16px,4vw,36px)}header,section{border:1px solid var(--line);border-radius:18px;padding:clamp(18px,4vw,28px);margin:14px 0;background:var(--panel)}header{background:#123c43}h1,h2,h3,p{margin:0 0 12px}h1{font-size:clamp(2rem,6vw,3rem);line-height:1.1}h2{font-size:1.35rem}h3{font-size:1.05rem}.brand{color:var(--gold);text-transform:uppercase;letter-spacing:.13em;font-weight:700;font-size:.8rem}.notice{padding:14px;border-left:4px solid var(--gold);background:#292824;border-radius:9px;color:#f5e5cd}.muted{color:var(--muted);font-size:.9rem}a{color:var(--teal)}label{display:block;margin-top:12px;margin-bottom:6px}input:not([type=checkbox]),select,textarea{display:block;width:100%;padding:11px;font:inherit;color:var(--ink);background:#102126;border:1px solid #557278;border-radius:8px}textarea{resize:vertical;min-height:90px}button{font:inherit;font-weight:650;background:var(--teal);color:#102724;border:1px solid var(--teal);border-radius:8px;padding:10px 14px;margin:8px 0;cursor:pointer}button.secondary{background:transparent;color:var(--teal)}button:disabled{opacity:.5;cursor:wait}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--gold);outline-offset:3px}.actions{display:flex;gap:8px;flex-wrap:wrap}.code{overflow-wrap:anywhere;background:#102126;border:1px solid var(--line);padding:12px;border-radius:10px;color:var(--gold);font-family:monospace;font-size:1.05rem}.status{padding:12px;border:1px solid var(--line);border-radius:9px;color:var(--teal);min-height:50px}.consent{display:flex;align-items:flex-start;gap:10px}.consent input{margin-top:6px}ul{padding-left:20px}li{padding:8px 0}li button{margin-left:12px}footer{margin-top:24px;color:var(--muted);font-size:.9rem}
+</style>
+</head>
+<body><main>
+<a href="./index.html">← Volver al portal central</a>
+<header><p class="brand">Dra. Faber · Health Tech</p><h1>Faber Identity</h1><p>Cuenta de prueba, código clínico y autorizaciones.</p></header>
+<p class="notice"><strong>Prototipo técnico v0.1.</strong> Utilice únicamente cuentas ficticias autorizadas y datos sintéticos. No introduzca credenciales de uso clínico real. La verificación documental, el consentimiento legal, la auditoría y la sesión compartida entre aplicaciones siguen pendientes.</p>
+<p id="status" class="status" role="status" aria-live="polite">Cargando módulo de prueba…</p>
+<noscript>El módulo necesita JavaScript. No se ha iniciado sesión.</noscript>
+<section id="login"><h2>Iniciar sesión de prueba</h2><p class="muted">Usa una cuenta de prueba ya existente en Supabase. Esta pantalla no crea nuevas cuentas.</p>
+<label for="email">Correo de prueba</label><input id="email" type="email" autocomplete="off" maxlength="254">
+<button id="sendOtp" type="button">Solicitar código por correo</button>
+<div id="otpBox" hidden><label for="otp">Código recibido por correo</label><input id="otp" inputmode="numeric" autocomplete="off" maxlength="10"><button id="verifyOtp" type="button">Validar código</button></div>
+<hr><label for="password">Contraseña de cuenta de prueba</label><input id="password" type="password" autocomplete="off"><button id="passwordLogin" type="button">Ingresar con contraseña</button></section>
+<section id="mfa" hidden><h2>Segundo factor profesional</h2><label for="factor">Autenticador registrado</label><select id="factor"></select><label for="mfaCode">Código de seis dígitos</label><input id="mfaCode" inputmode="numeric" maxlength="6" autocomplete="off"><button id="verifyMfa" type="button">Verificar autenticador</button></section>
+<section id="patient" hidden><h2>Identidad del paciente de prueba</h2><p id="myCode" class="code"></p><p class="muted">El código identifica el registro clínico; no funciona como contraseña.</p>
+<div id="patientActions" hidden><h3>Autorizar acceso</h3><label for="inviteIn">Invitación de prueba entregada por el profesional</label><input id="inviteIn" autocomplete="off" spellcheck="false" maxlength="64"><button id="previewInvite" type="button">Revisar invitación</button>
+<div id="consentBox" hidden><p id="invitePreview"></p><label class="consent"><input type="checkbox" id="acceptConsent"><span>Autorizo expresamente, en este entorno de prueba, que el profesional indicado consulte los informes y documentos del expediente y registre revisiones. Puedo revocar este permiso. Esta autorización técnica no constituye un consentimiento legal para atención clínica real.</span></label><button id="acceptInvite" type="button">Aceptar autorización de prueba</button></div>
+<hr><h3>Profesionales autorizados</h3><ul id="careList"></ul><button id="reloadCare" class="secondary" type="button">Actualizar lista</button></div></section>
+<section id="doctor" hidden><h2>Acceso profesional de prueba</h2><p>Genera una invitación de un solo uso para que un paciente de prueba autorice el acceso a su expediente. Caduca en una hora.</p><button id="createInvite" type="button">Generar invitación</button><label for="inviteOut">Código temporal</label><textarea id="inviteOut" readonly autocomplete="off" spellcheck="false"></textarea><button id="copyInvite" class="secondary" type="button">Copiar código temporal</button></section>
+<button id="logout" class="secondary" type="button" hidden>Cerrar sesión y limpiar pantalla</button>
+<footer>Faber Identity v0.1 · Entorno de desarrollo. Las sesiones se mantienen en memoria y no se comparten automáticamente entre módulos.</footer>
+</main><script type="module" src="./identity-v01.js"></script></body>
+</html>
