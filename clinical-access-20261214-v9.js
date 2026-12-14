@@ -13,7 +13,7 @@ function icon(k){const span=el('span','iconbox');span.innerHTML='<svg viewBox="0
 function button(t,fn,cls=''){const b=el('button',cls,t);b.type='button';b.addEventListener('click',fn);return b}
 function anchor(t,url,cls='entrylink'){const a=el('a',cls,t);a.href=url;a.rel='noopener noreferrer';return a}
 function panel(title,cls=''){const s=el('section','panel '+cls);if(title)s.append(el('h2','',title));return s}
-function draw(node){root.replaceChildren(node);window.scrollTo(0,0)}
+function draw(node){document.body.classList.toggle('patient-app-view',node.classList.contains('patient-app-shell'));root.replaceChildren(node);window.scrollTo(0,0)}
 function nav(back,label='Volver'){const n=el('div','navline');n.append(button(label,back,'secondary'));return n}
 function text(s,t,c='muted'){s.append(el('p',c,t))}
 function tile(n,i,fn,sub){const b=button('',fn||(()=>{}),'module');b.append(icon(i),el('span','',n));if(sub)b.append(el('small','',sub));b.disabled=!fn;return b}
@@ -24,7 +24,7 @@ const $=id=>document.getElementById(id);
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 function ageAt(d,on=today()){if(!/^\d{4}-\d{2}-\d{2}$/.test(d||'')||d>on)return null;const b=new Date(d+'T00:00:00Z');if(!Number.isFinite(+b)||b.toISOString().slice(0,10)!==d)return null;const a=Number(on.slice(0,4))-Number(d.slice(0,4))-(on.slice(5)<d.slice(5)?1:0);return a>=0&&a<=120?a:null}
 let onboardingDocument=null,patientReady=false;
-function clear(){onboardingDocument=null;patientReady=false;epoch++;state=null;code=null;profile=null;selected=null;draft=null;step=0;root.replaceChildren()}
+function clear(){document.body.classList.remove('patient-app-view');onboardingDocument=null;patientReady=false;epoch++;state=null;code=null;profile=null;selected=null;draft=null;step=0;root.replaceChildren()}
 function statusText(s){const n=$('portalStatus');if(n)n.textContent=s}
 function statusBox(s){const p=el('p','error');p.id='portalStatus';p.setAttribute('role','status');s.append(p)}
 function fields(s,items){const g=el('div','fields');for(const [id,label,type,max] of items){const wrap=el('div','field'),l=el('label','',label),n=el('input');n.type=type;n.id=id;n.autocomplete=type==='password'?'current-password':type==='email'?'username':'off';if(max)n.maxLength=max;l.htmlFor=id;wrap.append(l,n);g.append(wrap)}s.append(g)}
@@ -370,28 +370,23 @@ function patientTrialContext(n){
  if(!Object.hasOwn(patientModuleLabels,n))throw Error('Módulo desconocido');
  return Object.freeze({version:1,module:n,synthetic:true,role:'patient',code:'FAB-TEST-0001',name:'Paciente DEMO',document:'DEMOTEST01',birthDate:'1980-05-14',profile:'unknown',documentKind:'PASAPORTE',documentCountry:'EC'});
 }
-async function patientModule(n){
+function patientModule(n){
  if(state?.role!=='patient'||!Object.hasOwn(patientModuleLabels,n)||!patientReady)return home();
- const e=epoch,s=panel(n);s.append(nav(home));text(s,patientModuleLabels[n]);const account=el('div','record');text(account,'Consultando tu cuenta…');s.append(account);
- text(s,'Puedes abrir el formulario original desde tu cuenta sin volver a iniciar sesión. Durante la validación usa únicamente datos y documentos ficticios. La prueba no se guarda en tu expediente ni sustituye una valoración médica.');
- s.append(button('Abrir evaluación',()=>launchPatientTrial(n),'block'));
- if(state.documentIdentityVerified&&canRead())s.append(button('Consultar mi historial clínico',()=>openModule(n),'block secondary'));
- statusBox(s);draw(s);
- try{await verified();const d=personalRecord(await rpc('faber_account_personal',{p_code:null}));if(e!==epoch||!root.contains(s))return;account.replaceChildren();if(d.personal){value(account,'Paciente',d.personal.first_names+' '+d.personal.last_names);value(account,'Código único de tu cuenta',d.code)}else{text(account,'Completa tus datos personales para recibir tu código permanente.');account.append(button('Datos personales',()=>personalSetup(epoch),'secondary'))}}catch{if(e===epoch&&root.contains(s)){account.replaceChildren();text(account,'No se pudo consultar la ficha de la cuenta. Puedes probar el formulario sin vincular datos reales.');}}
+ return launchPatientTrial(n);
 }
 function launchPatientTrial(n){return work(async e=>{
  if(state?.role!=='patient'||!Object.hasOwn(patientModuleLabels,n))return;
  if(!patientReady)return home();const gate=await patientStage();if(e!==epoch)return;if(gate.stage!==3)return patientEntry(e);const ctx=patientTrialContext(n);
- const s=panel(n+' · Evaluación de prueba');s.append(nav(()=>patientModule(n),'Cerrar evaluación y volver'));text(s,'Formulario original en modo paciente. El perfil ficticio y su edad son únicamente para verificar el funcionamiento. No introduzcas información ni informes reales.');
- const status=el('p','muted','Abriendo herramienta…');status.setAttribute('role','status');s.append(status);
+ const s=el('section','patient-app-shell');const bar=el('div','patient-app-bar');bar.append(button('Cerrar y volver',home,'secondary'));if(state.documentIdentityVerified&&canRead())bar.append(button('Mi historial',()=>openModule(n),'secondary'));bar.append(el('small','patient-app-notice','Modo de prueba · No introduzcas datos reales.'));s.append(bar);
+ const status=el('p','patient-app-status','Abriendo herramienta…');status.setAttribute('role','status');s.append(status);
  const frame=el('iframe','embedded-tool');frame.title=n+' · evaluación del paciente';frame.setAttribute('sandbox','allow-scripts allow-modals allow-downloads');frame.setAttribute('referrerpolicy','no-referrer');
  let sent=false,ack=false;
  const cleanup=()=>window.removeEventListener('message',receive);
- const receive=event=>{if(!frame.isConnected||e!==epoch){cleanup();return}if(event.source!==frame.contentWindow||event.origin!=='null'||event.data?.type!=='faber-form-pilot-ready-v1'||event.data.module!==n)return;ack=true;status.textContent='Formulario abierto. Puedes realizar una evaluación de prueba.';cleanup()};
+ const receive=event=>{if(!frame.isConnected||e!==epoch){cleanup();return}if(event.source!==frame.contentWindow||event.origin!=='null'||event.data?.type!=='faber-form-pilot-ready-v1'||event.data.module!==n)return;ack=true;status.textContent='';status.hidden=true;cleanup()};
  window.addEventListener('message',receive);
- frame.addEventListener('load',async()=>{if(sent||!frame.isConnected||e!==epoch)return;sent=true;try{await verified();if(!frame.isConnected||e!==epoch)return;frame.contentWindow.postMessage({type:'faber-form-pilot-v1',context:ctx,lab:null,body:[]},'*');if(!ack)status.textContent='Preparando formulario de prueba…'}catch{status.textContent='No se pudo confirmar la sesión. Vuelve al portal.';cleanup()}});
+ frame.addEventListener('load',async()=>{if(sent||!frame.isConnected||e!==epoch)return;sent=true;try{await verified();if(!frame.isConnected||e!==epoch)return;frame.contentWindow.postMessage({type:'faber-form-pilot-v1',context:ctx,lab:null,body:[]},'*');if(!ack)status.textContent='Abriendo herramienta…'}catch{status.textContent='No se pudo confirmar la sesión. Vuelve al portal.';cleanup()}});
  setTimeout(()=>{if(frame.isConnected&&e===epoch&&!ack)status.textContent='Si el formulario no termina de abrir, vuelve al portal y reintenta.';cleanup()},18000);
- frame.src=formUrl(n);s.append(frame);statusBox(s);draw(s)
+ frame.src=formUrl(n);s.append(frame);draw(s)
 })}
 function eligible(module){try{pilotContext(profile,state?.role==='patient'?code:selected,state?.role,module,today());return true}catch{return false}}
 function addFormButton(s,n){if(!moduleItems.some(x=>x[0]===n))return;const ok=eligible(n);const b=button('Abrir formulario integrado',()=>launchForm(n),'block secondary');b.disabled=!ok;s.append(b);if(!ok)text(s,'Formulario integrado reservado a perfiles ficticios autorizados del piloto.')}
