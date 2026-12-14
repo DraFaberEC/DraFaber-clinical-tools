@@ -2,7 +2,7 @@
 import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm';
 import {createSessionBridge} from './lib/session-bridge-v1.js?v=signup4';
 import {createClinicalBridge} from './lib/clinical-bridge-v1.js';
-import {pilotContext,labInputs,formUrl} from './lib/form-context-pilot-v1.js?v=compactsteps1';
+import {pilotContext,labInputs,formUrl,patientPilotContext,pilotBodyRows} from './lib/form-context-pilot-v1.js?v=context2';
 const client=createClient('https://dbwjwmbfhrxnnbvcpaum.supabase.co','sb_publishable_hVvh0EBzAgKvxs4wDespzA_6nCNcjrx',{auth:{persistSession:false,autoRefreshToken:true,detectSessionInUrl:false,flowType:'pkce'}});
 const session=createSessionBridge(client),clinical=createClinicalBridge(client);
 const root=document.getElementById('app');
@@ -422,9 +422,16 @@ function access(){if(state?.role!=='doctor')return home();const s=panel('Control
 // Never send a real registration code, date of birth, name, token or health record to an opaque iframe.
 const patientModuleLabels=Object.freeze({Lab:'Analizar y comparar exámenes de laboratorio',PhenoAge:'Calcular y comparar edad fenotípica',BodyTrack:'Analizar y comparar bioimpedancias',Longeva:'Cuestionario de salud y longevidad'});
 function patientModuleTiles(enabled=patientReady){return moduleItems.map(([n,i])=>[n,i,enabled?()=>patientModule(n):null,enabled?patientModuleLabels[n]:'Bloqueado hasta completar el registro'])}
-function patientTrialContext(n){
- if(!Object.hasOwn(patientModuleLabels,n))throw Error('Módulo desconocido');
- return Object.freeze({version:1,module:n,synthetic:true,role:'patient',code:'FAB-TEST-0001',name:'Paciente DEMO',document:'DEMOTEST01',birthDate:'1980-05-14',profile:'unknown',documentKind:'PASAPORTE',documentCountry:'EC'});
+async function patientTrialContext(n,e){
+ const verifiedProfile=state?.role==='patient'&&state.registered===true&&state.documentIdentityVerified===true&&!!code;
+ let record=null;
+ if(verifiedProfile){try{record=await rpc('faber_portal_profile',{p_code:null})}catch{}}
+ if(e!==epoch||state?.role!=='patient')throw Error('Sesión no vigente');
+ const pilot=patientPilotContext({record,expectedCode:code,verified:verifiedProfile,module:n,now:today()});
+ let body=[];
+ if(pilot.linked&&n==='BodyTrack'){try{body=pilotBodyRows(await clinical.bodyHistory(null),true)}catch{}}
+ if(e!==epoch||state?.role!=='patient')throw Error('Sesión no vigente');
+ return {context:pilot.context,body};
 }
 function patientModule(n){
  if(state?.role!=='patient'||!Object.hasOwn(patientModuleLabels,n)||!patientReady)return home();
@@ -432,7 +439,7 @@ function patientModule(n){
 }
 function launchPatientTrial(n){return work(async e=>{
  if(state?.role!=='patient'||!Object.hasOwn(patientModuleLabels,n))return;
- if(!patientReady)return home();const gate=await patientStage();if(e!==epoch)return;if(gate.stage!==3)return patientEntry(e);const ctx=patientTrialContext(n);
+ if(!patientReady)return home();const gate=await patientStage();if(e!==epoch)return;if(gate.stage!==3)return patientEntry(e);const payload=await patientTrialContext(n,e);if(e!==epoch)return;const ctx=payload.context;
  const s=el('section','patient-app-shell');const bar=el('div','patient-app-bar');bar.append(button('Cerrar y volver',home,'secondary'));if(state.documentIdentityVerified&&canRead())bar.append(button('Mi historial',()=>openModule(n),'secondary'));bar.append(el('small','patient-app-notice','Modo de prueba · No introduzcas datos reales.'));s.append(bar);
  const status=el('p','patient-app-status','Abriendo herramienta…');status.setAttribute('role','status');s.append(status);
  const frame=el('iframe','embedded-tool');frame.title=n+' · evaluación del paciente';frame.setAttribute('sandbox','allow-scripts allow-modals allow-downloads');frame.setAttribute('referrerpolicy','no-referrer');
@@ -440,7 +447,7 @@ function launchPatientTrial(n){return work(async e=>{
  const cleanup=()=>window.removeEventListener('message',receive);
  const receive=event=>{if(!frame.isConnected||e!==epoch){cleanup();return}if(event.source!==frame.contentWindow||event.origin!=='null'||event.data?.type!=='faber-form-pilot-ready-v1'||event.data.module!==n)return;ack=true;status.textContent='';status.hidden=true;cleanup()};
  window.addEventListener('message',receive);
- frame.addEventListener('load',async()=>{if(sent||!frame.isConnected||e!==epoch)return;sent=true;try{await verified();if(!frame.isConnected||e!==epoch)return;frame.contentWindow.postMessage({type:'faber-form-pilot-v1',context:ctx,lab:null,body:[]},'*');if(!ack)status.textContent='Abriendo herramienta…'}catch{status.textContent='No se pudo confirmar la sesión. Vuelve al portal.';cleanup()}});
+ frame.addEventListener('load',async()=>{if(sent||!frame.isConnected||e!==epoch)return;sent=true;try{await verified();if(!frame.isConnected||e!==epoch)return;frame.contentWindow.postMessage({type:'faber-form-pilot-v1',context:ctx,lab:null,body:payload.body},'*');if(!ack)status.textContent='Abriendo herramienta…'}catch{status.textContent='No se pudo confirmar la sesión. Vuelve al portal.';cleanup()}});
  setTimeout(()=>{if(frame.isConnected&&e===epoch&&!ack)status.textContent='Si el formulario no termina de abrir, vuelve al portal y reintenta.';cleanup()},18000);
  frame.src=formUrl(n);s.append(frame);draw(s)
 })}
