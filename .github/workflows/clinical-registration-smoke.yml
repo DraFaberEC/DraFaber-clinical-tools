@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/clinical-registration-smoke.yml'
       - 'clinical-access-20261214-v9.js'
+      - 'lib/form-context-pilot-v1.js'
       - 'clinical.html'
       - 'clinical-portal-v1.css'
       - 'acceso-clinical.html'
@@ -17,6 +18,41 @@ jobs:
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
+      - name: Verify synthetic profile and data minimization
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFile} from 'node:fs/promises';
+          const source=await readFile('lib/form-context-pilot-v1.js','utf8');
+          const {patientPilotContext,pilotBodyRows,labInputs}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+          const code='FAB-DEMO-2222',now='2026-12-14';
+          const record={code,profile:{name:'Paciente DEMO Dos',document_kind:'PASAPORTE',document_number:'DEMO2222',birth_date:'1975-02-10',physiological_profile:'f',document_country:'EC',email:'private@example.invalid',anamnesis:{extra:'PRIVATE TEST SENTINEL'}}};
+          for(const module of ['Lab','PhenoAge','BodyTrack','Longeva']){
+            const result=patientPilotContext({record,expectedCode:code,verified:true,module,now});
+            assert.equal(result.linked,true);
+            assert.equal(result.context.code,code);
+            assert.equal(result.context.birthDate,'1975-02-10');
+            assert.equal(result.context.profile,'f');
+            assert.ok(!JSON.stringify(result).includes('PRIVATE TEST SENTINEL'));
+            assert.ok(!JSON.stringify(result).includes('private@example.invalid'));
+            for(const invalid of [{record,expectedCode:code,verified:false},{record,expectedCode:'FAB-OTHER',verified:true},{record:{...record,profile:{...record.profile,name:'Ordinary account',document_number:'1234567890'}},expectedCode:code,verified:true}]){
+              const fallback=patientPilotContext({...invalid,module,now});
+              assert.equal(fallback.linked,false);
+              assert.equal(fallback.context.code,'FAB-TEST-0001');
+              assert.notEqual(fallback.context.birthDate,record.profile.birth_date);
+            }
+          }
+          const row={id:'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',measured_on:'2026-12-10',reviewed_at:'2026-12-11T12:00:00Z',metrics:{weight:75,fatp:25},private_note:'PRIVATE TEST SENTINEL'};
+          assert.deepEqual(pilotBodyRows([row],false),[]);
+          assert.equal(pilotBodyRows([row],true).length,1);
+          assert.ok(!JSON.stringify(pilotBodyRows([row],true)).includes('PRIVATE TEST SENTINEL'));
+          assert.deepEqual(pilotBodyRows([{...row,metrics:{weight:75,note:'private'}}],true),[]);
+          const ctx=patientPilotContext({record,expectedCode:code,verified:true,module:'PhenoAge',now}).context;
+          const panel={context_verified:true,collected_on:'2026-12-10',age:51,results:[{marker_key:'glucose',canonical_value:90,canonical_unit:'mg/dL',verified_at:'2026-12-11'},{marker_key:'crp',canonical_value:1,canonical_unit:'mg/dL',verified_at:'2026-12-11'}]};
+          assert.deepEqual(labInputs(panel,ctx).values,{glucose:90});
+          assert.equal(labInputs({...panel,age:50},ctx),null);
+          console.log('Synthetic profile, history allowlist and verified laboratory context: PASS');
+          JS
       - name: Install pinned browser test dependency
         run: |
           mkdir -p "$RUNNER_TEMP/clinical-smoke"
