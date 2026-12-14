@@ -128,6 +128,30 @@ jobs:
               assert.equal(await page.getByRole('button',{name:'Abrir evaluación',exact:true}).count(),0);
               assert.equal(await page.locator('main>.brand').isVisible(),false);
               assert.ok(await page.locator('iframe.embedded-tool').evaluate(f=>f.getBoundingClientRect().height>innerHeight*.75),'Embedded application should occupy most of the screen');
+              if(name==='BodyTrack'){
+                const app=page.frameLocator('iframe.embedded-tool');
+                await app.locator('#btHabitWizard').waitFor({state:'visible'});
+                assert.equal(await app.locator('.app-brand .champ-logo').count(),1);
+                assert.equal(await app.locator('#btHabitWizard img,#btHabitWizard .btw-brand').count(),0);
+                for(const width of [390,768,1024,1280]){
+                  await page.setViewportSize({width,height:844});
+                  for(const mode of ['Analizar bioimpedancia','Comparar bioimpedancias']){
+                    await app.getByRole('button',{name:mode,exact:true}).click();
+                    const layout=await app.locator('#form').evaluate(form=>{
+                      const a=form.querySelector('#importPanel').getBoundingClientRect();
+                      const b=form.querySelector('#habitsPanel').getBoundingClientRect();
+                      return {stacked:b.top>=a.bottom-1,aligned:Math.abs(a.left-b.left)<2&&Math.abs(a.width-b.width)<2,overflow:document.documentElement.scrollWidth>innerWidth+2};
+                    });
+                    assert.ok(layout.stacked&&layout.aligned&&!layout.overflow,'BodyTrack layout: '+width+'px / '+mode+' / '+JSON.stringify(layout));
+                    await app.locator('#btHabitWizard .btw-option').first().click();
+                    await app.locator('#btHabitWizard').getByRole('button',{name:'Siguiente',exact:true}).click();
+                    assert.match(await app.locator('#btHabitWizard .btw-progress').innerText(),/Pregunta 2 de/);
+                    await app.locator('#btHabitWizard').getByRole('button',{name:'Anterior',exact:true}).click();
+                  }
+                }
+                await page.setViewportSize({width:390,height:844});
+                console.log('BodyTrack compact layout and questionnaire navigation: PASS');
+              }
               console.log('Patient module ready: '+name);
               await page.getByRole('button',{name:'Cerrar y volver',exact:true}).click();
               await page.getByText('Mis evaluaciones',{exact:true}).waitFor();
