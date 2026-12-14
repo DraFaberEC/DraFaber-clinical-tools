@@ -182,7 +182,7 @@ function provisionalDashboard(d){
  const s=panel('Mi portal','entry');const hero=el('div','hero'),c=el('div');hero.append(icon('user'));c.append(el('h2','','Cuenta activa'),el('p','muted','Registro completo · Datos personales y Anamnesis'));hero.append(c);s.append(hero);
  const info=el('div','record');value(info,'Paciente',d.personal.first_names+' '+d.personal.last_names);value(info,'Código único',d.code);text(info,'Puedes actualizar tus datos sin cambiar el código.');s.append(info);
  s.append(grid([['Datos personales','user',()=>personalSetup(epoch),'Consultar / editar · Código único'],['Anamnesis','history',clinicalQuestionnaire,'Consultar / editar antecedentes']]));
- s.append(el('h2','sectiontitle','Mis evaluaciones'),grid(patientModuleTiles()));
+ s.append(el('h2','sectiontitle','Mis evaluaciones'),grid(patientModuleTiles()),patientHistoryEntry());
  s.append(button('Cerrar sesión',logout,'block secondary'));statusBox(s);draw(s);
 }
 async function personalSetup(enterEpoch=epoch,patientCode=null,onboarding=false){
@@ -336,7 +336,7 @@ const dash=el('div','dashboard'),side=panel(doctor?'Paciente seleccionado':'Mi p
 if(doctor){if(selected){value(side,'Código del paciente',selected);if(profile?.profile)value(side,'Nombre',profile.profile.name);side.append(button('Cambiar paciente',selectPatient,'block secondary'))}else{ text(side,'Selecciona un paciente autorizado.');side.append(button('Buscar paciente por código',selectPatient,'block'))}}
 else{if(profile?.profile){value(side,'Nombre',profile.profile.name);value(side,'Edad actual',ageAt(profile.profile.birth_date));value(side,'Historia clínica',profile.profile.document_number)}else text(side,profile?'Completa el registro inicial en Anamnesis.':'La ficha central todavía no está habilitada para esta cuenta.');side.append(button('Completar / actualizar datos personales',()=>personalSetup(epoch),'block secondary'))}
 if(doctor){main.append(el('h2','sectiontitle','Gestión clínica'),grid([['Pacientes','users',selectPatient],['Historia clínica','history',medicalChart],['Imagenología','imaging',imaging],['Ecografía','scan',null,'Pendiente'],['Nuevos registros','plus',reviewIdentity],['Control de accesos','shield',access],['Agenda','calendar',null,'Pendiente'],['Tratamientos','pill',null,'Pendiente'],['Recetas','document',null,'Pendiente'],['Certificados','document',null,'Pendiente'],['Consentimientos','check',null,'Pendiente'],['Interconsultas','folder',null,'Pendiente'],['Protocolos','history',null,'Pendiente'],['Administración','settings',null,'Pendiente'],['Costos','cost',null,'Pendiente']]))}else{main.append(el('h2','sectiontitle','Mi salud'),grid([['Datos personales','user',()=>personalSetup(epoch)],['Anamnesis','history',clinicalQuestionnaire],['Mi perfil','user',()=>personalSetup(epoch)],['Mis autorizaciones','shield',patientCare],['Mis tratamientos','pill',null,'Pendiente'],['Mis documentos','folder',null,'Pendiente'],['Mis citas','calendar',null,'Pendiente'],['Mis indicaciones','document',null,'Pendiente']]))}
-main.append(el('h2','sectiontitle',doctor?'Evaluaciones':'Mis evaluaciones'),grid(doctor?moduleItems.map(([n,i])=>[n,i,()=>openModule(n)]):patientModuleTiles()));dash.append(side,main);host.append(dash);statusBox(host);draw(host)}
+main.append(el('h2','sectiontitle',doctor?'Evaluaciones':'Mis evaluaciones'),grid(doctor?moduleItems.map(([n,i])=>[n,i,()=>openModule(n)]):patientModuleTiles()));if(!doctor)main.append(patientHistoryEntry());dash.append(side,main);host.append(dash);statusBox(host);draw(host)}
 function selectPatient(){
  if(state?.role!=='doctor')return home();
  const s=panel('Pacientes');s.append(nav(home));text(s,'Busca pacientes con autorización activa por nombre, documento o código permanente. El directorio ampliado permanece restringido al piloto.');
@@ -451,6 +451,29 @@ function launchPatientTrial(n){return work(async e=>{
  setTimeout(()=>{if(frame.isConnected&&e===epoch&&!ack)status.textContent='Si el formulario no termina de abrir, vuelve al portal y reintenta.';cleanup()},18000);
  frame.src=formUrl(n);s.append(frame);draw(s)
 })}
+const historyLabels=Object.freeze({Lab:'Exámenes de laboratorio',PhenoAge:'Edad fenotípica',BodyTrack:'Composición corporal',Longeva:'Evaluaciones de longevidad'});
+function patientHistoryEntry(){const p=panel('Historial de evaluaciones');text(p,'Consulta tus controles e informes disponibles en Clinical.');p.append(button('Ver mi historial',patientHistory,'block secondary'));return p}
+async function patientHistory(){
+ if(state?.role!=='patient'||!patientReady)return home();
+ const e=epoch,s=panel('Mi historial de evaluaciones');s.append(nav(home));text(s,'Consulta las evaluaciones asociadas a tu expediente.');statusBox(s);draw(s);
+ try{
+  const gate=await patientStage();if(e!==epoch||!root.contains(s))return;if(gate.stage!==3)return patientEntry(e);
+  if(!state.documentIdentityVerified||!state.registered||!code){text(s,'Tu cuenta está activa. El historial clínico persistente todavía no está habilitado para esta cuenta. Las evaluaciones de prueba no se guardan.');for(const [n,i] of moduleItems)s.append(tile(historyLabels[n],i,null,'Historial no habilitado'));return}
+  const results=await Promise.allSettled([clinical.labList(null),clinical.bodyHistory(null),rpc('faber_longeva_pilot_history',{p_code:null,p_before_date:null,p_before_id:null})]);
+  await verified();if(e!==epoch||!root.contains(s))return;
+  const index={Lab:0,PhenoAge:0,BodyTrack:1,Longeva:2};
+  const g=el('div','list');
+  for(const [n,i] of moduleItems){
+   const result=results[index[n]],ok=result.status==='fulfilled'&&Array.isArray(result.value),rows=ok?result.value:[];
+   const available=n==='PhenoAge'?rows.filter(r=>r.phenoage_ready===true):rows;
+   const card=el('div','record'),heading=el('div','hero'),copy=el('div');copy.append(el('h3','',historyLabels[n]),el('p','muted',!ok?'Historial no disponible':n==='PhenoAge'?available.length+' panel(es) aptos para estimación':available.length+' registro(s) recientes'));heading.append(icon(i),copy);card.append(heading);
+   if(n==='PhenoAge')text(card,'Paneles revisados; no equivalen a informes PhenoAge guardados.');
+   if(ok)card.append(button('Consultar '+historyLabels[n],()=>openModule(n),'block secondary'));
+   g.append(card);
+  }
+  s.append(g);
+ }catch{if(e===epoch&&root.contains(s))statusText('No se pudo verificar el historial. No se mostraron datos sin autorización.')}
+}
 function eligible(module){try{pilotContext(profile,state?.role==='patient'?code:selected,state?.role,module,today());return true}catch{return false}}
 function addFormButton(s,n){if(!moduleItems.some(x=>x[0]===n))return;const ok=eligible(n);const b=button('Abrir formulario integrado',()=>launchForm(n),'block secondary');b.disabled=!ok;s.append(b);if(!ok)text(s,'Formulario integrado reservado a perfiles ficticios autorizados del piloto.')}
 function launchForm(n,panelId=null){return work(async e=>{
@@ -470,7 +493,7 @@ function launchForm(n,panelId=null){return work(async e=>{
 })}
 
 function openModule(n){if(state?.role==='patient'&&!patientReady)return home();if(!canRead()){if(state?.role==='doctor')return selectPatient();return home()}const s=panel(n);s.append(nav(home));if(profile?.profile){value(s,'Nombre',profile.profile.name);value(s,'Edad actual',ageAt(profile.profile.birth_date))}value(s,'Código',state.role==='patient'?code:selected);text(s,'Se consultará el expediente autenticado sin pedir nuevamente los datos del paciente.');statusBox(s);const load=()=>work(async e=>{await verified();const p=subject();if(n==='Lab'){const rows=await clinical.labList(p);if(e===epoch)labList(rows)}else if(n==='BodyTrack'){const rows=await clinical.bodyHistory(p);if(e===epoch)bodyList(rows)}else if(n==='PhenoAge'){const rows=await clinical.labList(p);if(e===epoch)phenoList(rows)}else if(n==='Longeva'){const rows=await rpc('faber_longeva_pilot_history',{p_code:p,p_before_date:null,p_before_id:null});if(e===epoch)longevaList(rows)}else{const rows=await clinical.timeline(p);if(e===epoch)timelineList(rows)}});s.append(button('Consultar evaluaciones',load,'block'));addFormButton(s,n);text(s,'El historial y los formularios de prueba utilizan la cuenta central. No se transfieren credenciales por enlaces.');draw(s);load()}
-function listPage(name,rows,drawRow){const s=panel(name);s.append(nav(home));addFormButton(s,name.split(' · ')[0]);if(!Array.isArray(rows)||!rows.length)text(s,'No hay evaluaciones disponibles para esta cuenta.');else{const g=el('div','list');for(const r of rows){const x=el('div','record');drawRow(x,r);g.append(x)}s.append(g)}statusBox(s);draw(s)}
+function listPage(name,rows,drawRow){const s=panel(name);s.append(nav(state?.role==='patient'?patientHistory:home));addFormButton(s,name.split(' · ')[0]);if(!Array.isArray(rows)||!rows.length)text(s,'No hay evaluaciones disponibles para esta cuenta.');else{const g=el('div','list');for(const r of rows){const x=el('div','record');drawRow(x,r);g.append(x)}s.append(g)}statusBox(s);draw(s)}
 function labList(rows){listPage('Lab · Mis evaluaciones',rows,(x,r)=>{value(x,'Fecha',r.collected_on);text(x,r.context_verified_at?'Contexto revisado':'Pendiente de revisión');x.append(button('Ver resultados',()=>work(async e=>{await verified();const d=await clinical.labOpen(r.id);if(e!==epoch)return;const s=panel('Resultados de laboratorio');s.append(nav(()=>labList(rows)));value(s,'Fecha',d.collected_on);for(const v of d.results||[]){const item=el('div','record');value(item,v.original_label,[v.original_value,v.original_unit].filter(Boolean).join(' '));text(item,v.verified_at?'Revisado':'No revisado');s.append(item)}draw(s)}),'secondary'))})}
 const metrics={weight:'Peso (kg)',fat:'Masa grasa (kg)',fatp:'Grasa corporal (%)',muscle:'Masa muscular esquelética (kg)',totalmuscle:'Masa muscular total (kg)',waterkg:'Agua corporal (kg)',waterp:'Agua corporal (%)',bmi:'IMC',visceral:'Indicador de grasa visceral'};
 function bodyList(rows){listPage('BodyTrack · Controles',rows,(x,r)=>{value(x,'Fecha',r.measured_on);text(x,r.reviewed_at?'Control revisado':'Control sin revisión');for(const [k,v] of Object.entries(r.metrics||{}))if(metrics[k])value(x,metrics[k],v);})}
