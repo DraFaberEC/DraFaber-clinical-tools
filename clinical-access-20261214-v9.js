@@ -2,7 +2,7 @@
 import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm';
 import {createSessionBridge} from './lib/session-bridge-v1.js?v=signup4';
 import {createClinicalBridge} from './lib/clinical-bridge-v1.js';
-import {pilotContext,labInputs,formUrl,patientPilotContext,pilotBodyRows} from './lib/form-context-pilot-v1.js?v=labscan3';
+import {pilotContext,labInputs,formUrl,patientPilotContext,pilotBodyRows} from './lib/form-context-pilot-v1.js?v=labprofile4';
 const client=createClient('https://dbwjwmbfhrxnnbvcpaum.supabase.co','sb_publishable_hVvh0EBzAgKvxs4wDespzA_6nCNcjrx',{auth:{persistSession:false,autoRefreshToken:true,detectSessionInUrl:false,flowType:'pkce'}});
 const session=createSessionBridge(client),clinical=createClinicalBridge(client);
 const root=document.getElementById('app');
@@ -477,7 +477,7 @@ function launchPatientTrial(n){return work(async e=>{
   if(!frame.isConnected||e!==epoch){cleanup();return}
   if(event.source!==frame.contentWindow||event.origin!=='null')return;
   const m=event.data;
-  if(m?.type==='faber-form-pilot-ready-v1'&&m.module===n){ack=true;status.textContent='';status.hidden=true;if(n!=='Lab')cleanup();return}
+  if(m?.type==='faber-form-pilot-ready-v1'&&m.module===n){if(n==='Lab'&&m.reportMode!=='central-account-v1'){status.hidden=false;status.textContent='FaberLab aún no está actualizado. Cierra y vuelve a abrir Clinical.';frame.style.display='none';cleanup();return}ack=true;status.textContent='';status.hidden=true;if(n!=='Lab')cleanup();return}
   if(n!=='Lab'||!ack)return;
   if(m?.type==='faber-lab-report-invalidated-v1'){reportRequest=null;reportAccount=null;clearPreview();return}
   if(m?.type==='faber-lab-age-request-v1'){
