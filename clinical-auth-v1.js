@@ -74,7 +74,7 @@ function reviewIdentity(){
  }),'block'),result);statusBox(s);draw(s);$('reviewId').addEventListener('input',clearReview)
 }
 async function loadProfile(patientCode,e){profile=null;try{const p=await rpc('faber_portal_profile',{p_code:patientCode});if(e!==epoch)return;if(p&&typeof p.code==='string'){profile=p;}}catch{/* profile API remains closed until validation */}}
-function openAnamnesis(){return work(async e=>{await verified();await loadProfile(null,e);if(e!==epoch)return;if(profile){startWizard();return}const s=panel('Anamnesis','wizard');s.append(nav(home));text(s,'La ficha central todavía no está habilitada para esta cuenta. El registro de datos reales permanece cerrado. Puedes revisar el cuestionario con datos ficticios.');s.append(anchor('Ver cuestionario de prueba','./clinical-demo.html','btn block secondary'));draw(s)})}
+function openAnamnesis(){return work(async e=>{await verified();await loadProfile(null,e);if(e!==epoch)return;if(profile){startWizard();return}const s=panel('Anamnesis','wizard');s.append(nav(home));text(s,'La ficha central todavía no está habilitada para esta cuenta. El registro de datos reales permanece cerrado. Puedes revisar el cuestionario con datos ficticios.');s.append(anchor('Ver cuestionario de prueba','./anamnesis-preview.html','btn block secondary'));draw(s)})}
 function subject(){return state?.role==='patient'?null:selected}
 function canRead(){return state?.role==='patient'?!!code:!!selected}
 const moduleItems=[['Lab','lab'],['PhenoAge','dna'],['BodyTrack','activity'],['Longeva','heart']];
