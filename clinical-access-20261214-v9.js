@@ -8,6 +8,7 @@ const session=createSessionBridge(client),clinical=createClinicalBridge(client);
 const root=document.getElementById('app');
 const links={Lab:'https://drafaberec.github.io/faber-lab/faber-lab-v12-integration.html',PhenoAge:'https://drafaberec.github.io/faber-bioage/faber-phenoage-v07-integration.html',BodyTrack:'https://drafaberec.github.io/faber-bodytrack/faber-bodytrack-v12-integration.html',Longeva:'./longeva.html'};
 const paths={user:'<circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>',users:'<circle cx="9" cy="7" r="3"/><path d="M2 20v-2a7 7 0 0 1 14 0v2M16 4a3 3 0 0 1 0 6m2 3a6 6 0 0 1 4 6"/>',history:'<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2h6v2M9 10h6m-6 4h6m-6 4h4"/>',lab:'<path d="M9 3h6m-5 0v7l-5 8a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-8V3M8 15h8"/>',dna:'<path d="M4 3c0 10 16 8 16 18M20 3C20 13 4 11 4 21M7 6h10M7 18h10M9 10h6M9 14h6"/>',activity:'<path d="M2 12h4l3-8 5 16 3-8h5"/>',heart:'<path d="M20.8 8.5c0 4.6-8.8 9.8-8.8 9.8S3.2 13.1 3.2 8.5a4.5 4.5 0 0 1 8.8-1 4.5 4.5 0 0 1 8.8 1Z"/><path d="M2 12h6l2-3 3 6 2-3h7"/>',calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-14 4h3m4 0h3m-10 4h3"/>',shield:'<path d="m12 3 8 3v6c0 5-4 8-8 10-4-2-8-5-8-10V6zM8 12l3 3 5-6"/>',pill:'<path d="M5 19a5 5 0 0 1 0-7l7-7a5 5 0 0 1 7 7l-7 7a5 5 0 0 1-7 0ZM9 8l7 7"/>',folder:'<path d="M3 5h7l2 3h9v12H3z"/>',plus:'<circle cx="9" cy="7" r="4"/><path d="M2 21v-2a7 7 0 0 1 14 0v2m4-12v8m-4-4h8"/>',settings:'<circle cx="12" cy="12" r="4"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4M5 5l3 3m8 8 3 3M5 19l3-3m8-8 3-3"/>',surgery:'<path d="m3 21 8-8m-1 1 3 3 8-12-2-2-12 8z"/>',document:'<path d="M5 3h9l5 5v13H5zM14 3v6h5M8 12h8m-8 4h8"/>',scan:'<path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6M7 12h10"/>',imaging:'<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M12 6v12M6 9l6 3 6-3M6 15l6 3 6-3M8 6l4 3 4-3"/>',cost:'<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8m-8 5h1m3 0h1m3 0h1m-9 4h1m3 0h1m3 0h1"/>',stethoscope:'<path d="M5 3v6a5 5 0 0 0 10 0V3M3 3h4m6 0h4M10 14v2a5 5 0 0 0 10 0v-2"/><circle cx="20" cy="12" r="2"/>',check:'<path d="m4 12 5 5L20 6"/>'};
+Object.assign(paths,{idcard:'<rect x="2" y="5" width="20" height="14" rx="3"/><circle cx="8" cy="10" r="2"/><path d="M4.5 16c0-3 7-3 7 0M14 9h5M14 13h5M14 16h3"/>',house:'<path d="m3 10 9-8 9 8v11H3zM9 21v-8h6v8"/>',briefcase:'<rect x="3" y="7" width="18" height="14" rx="2"/><path d="M8 7V3h8v4M3 13h18M10 13v2h4v-2"/>',phone:'<path d="M4 3h4l2 5-3 2a15 15 0 0 0 7 7l2-3 5 2v4c-9 4-21-8-17-17Z"/>',pin:'<path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/>',moon:'<path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z"/>',wine:'<path d="M6 3h12l1 6a7 7 0 0 1-14 0ZM12 16v5M8 21h8M5 9h14"/>',smoke:'<rect x="3" y="14" width="16" height="4" rx="1"/><path d="M15 14v4M21 14v4M16 11c3-2-3-4 1-7M20 11c3-2-2-4 0-6"/>',reproductive:'<circle cx="12" cy="8" r="5"/><path d="M12 13v9M8 18h8"/>'});
 function el(tag,cls,txt){const n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n}
 function icon(k){const span=el('span','iconbox');span.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(paths[k]||paths.document)+'</svg>';return span}
 function button(t,fn,cls=''){const b=el('button',cls,t);b.type='button';b.addEventListener('click',fn);return b}
@@ -124,23 +125,37 @@ function personalRecord(data){
 }
 // Keep the legacy profession value for RPC compatibility and existing records.
 function displayedOccupation(personal){return personal?.occupation?.trim()||personal?.profession?.trim()||''}
+const personalGroups=[
+ ['Identificación','idcard','Documento y nacionalidad.',['nationality']],
+ ['Información personal','user','Datos básicos de tu perfil.',['first_names','last_names','birth_date','sex','gender','marital_status','occupation']],
+ ['Contacto y domicilio','house','Información para contactarte.',['phone','country','province','city','address']],
+ ['Contacto de emergencia','shield','Persona de referencia en caso de urgencia.',['emergency_name','emergency_relationship','emergency_phone']]
+];
+const fieldIcons={nationality:'pin',birth_date:'calendar',occupation:'briefcase',phone:'phone',country:'pin',province:'pin',city:'pin',address:'house',emergency_name:'user',emergency_relationship:'users',emergency_phone:'phone'};
+const wideFields=new Set(['nationality','occupation','address','emergency_phone']);
+function formTitle(s,title,ico,subtitle){
+ const h=el('div','faber-form-title'),copy=el('div');copy.append(el('h2','',title),el('p','',subtitle));h.append(icon(ico),copy);s.append(h);
+}
+function sectionHeading(title,ico,subtitle){
+ const h=el('div','faber-section-heading'),copy=el('div');copy.append(el('h3','',title),el('p','',subtitle));h.append(icon(ico),copy);return h;
+}
 function showPersonalSummary(s,data){
- value(s,'Código único',data.code||'Se asigna al guardar por primera vez');
- value(s,'Correo de la cuenta',data.email);
- identitySummary(s,declaredIdentity(data.identity));
- if(!data.personal){text(s,'Completa los datos personales para finalizar tu registro.');return}
- for(const [k,label,kind] of demographicFields){
-  const v=k==='occupation'?displayedOccupation(data.personal):data.personal[k];value(s,label,Array.isArray(kind)?kind.find(x=>x[0]===v)?.[1]||'No informado':v||'No informado');
-  if(k==='birth_date')value(s,'Edad calculada',ageAt(v));
+ const top=el('div','faber-summary-meta');value(top,'Código único',data.code||'Se asigna al guardar');value(top,'Correo de la cuenta',data.email);s.append(top);
+ if(!data.personal)return;
+ for(const [title,ico,subtitle,keys] of personalGroups){
+  const card=el('section','faber-form-card');card.append(sectionHeading(title,ico,subtitle));
+  if(title==='Identificación')identitySummary(card,declaredIdentity(data.identity));
+  const g=el('div','faber-field-grid');
+  for(const k of keys){const [,label,kind]=demographicFields.find(f=>f[0]===k);const v=k==='occupation'?displayedOccupation(data.personal):data.personal[k];value(g,label,Array.isArray(kind)?kind.find(x=>x[0]===v)?.[1]||'No informado':v||'No informado');if(k==='birth_date')value(g,'Edad calculada',ageAt(v));}
+  card.append(g);s.append(card);
  }
- value(s,'Versión de la ficha',data.revision);
 }
 function onboardingProgress(s,stage,showModules=false){
- const p=el('div','record');p.append(el('h3','','Completa tu registro · Paso '+stage+' de 3'));
- text(p,stage===1?'1. Datos personales → 2. Anamnesis → 3. Aplicaciones':'✓ Datos personales · 2. Anamnesis → 3. Aplicaciones');
- text(p,'Las aplicaciones se habilitan automáticamente después de guardar ambos formularios.');
- s.append(p);if(showModules)s.append(el('h3','sectiontitle','Aplicaciones bloqueadas'),grid(patientModuleTiles(false)));
+ const p=el('div','faber-onboarding'),track=el('ol','faber-step-track');
+ for(const [i,label] of ['Datos personales','Anamnesis','Aplicaciones'].entries()){const item=el('li',i+1===stage?'active':i+1<stage?'complete':'');if(i+1===stage)item.setAttribute('aria-current','step');item.append(el('span','faber-step-dot',i+1<stage?'✓':String(i+1)),el('small','',label));track.append(item)}
+ p.append(track,el('p','faber-step-caption','Completa tu registro · Paso '+stage+' de 3'));s.append(p);if(showModules)lockedApplications(s);
 }
+function lockedApplications(s){const locked=el('details','faber-locked-apps'),summary=el('summary');summary.append(icon('shield'),el('span','','Aplicaciones bloqueadas'));locked.append(summary);text(locked,'Completa ambos formularios para desbloquear las aplicaciones.');locked.append(grid(patientModuleTiles(false)));s.append(locked)}
 async function patientStage(){
  await verified();
  const d=personalRecord(await rpc('faber_account_personal',{p_code:null}));
@@ -174,25 +189,32 @@ async function personalSetup(enterEpoch=epoch,patientCode=null,onboarding=false)
  const doctor=state?.role==='doctor';
  if(doctor?(!patientCode||patientCode!==selected):state?.role!=='patient'||patientCode!==null)return home();
  const back=doctor?medicalChartScreen:home;
- const s=panel('Datos personales','wizard');if(onboarding&&!doctor){s.append(nav(logout,'Cerrar sesión'));onboardingProgress(s,1)}else s.append(nav(back));const current=el('div','record');text(current,'Consultando datos…');s.append(current);statusBox(s);draw(s);
+ const s=panel('','wizard faber-form');if(onboarding&&!doctor){s.append(nav(logout,'Cerrar sesión'));onboardingProgress(s,1)}else s.append(nav(back));formTitle(s,'Datos personales','user','Completa o actualiza la información de tu perfil.');const current=el('div','faber-summary');text(current,'Consultando datos…');s.append(current);statusBox(s);draw(s);
  try{
   await verified();let data=personalRecord(await rpc('faber_account_personal',{p_code:patientCode}));if(enterEpoch!==epoch||!root.contains(s)||(doctor&&selected!==patientCode))return;
   const summary=()=>{current.replaceChildren();showPersonalSummary(current,data)};summary();const firstSave=!data.personal||data.revision<1;
-  const editor=el('div');editor.hidden=!!data.personal;
-  const addHeading=t=>editor.append(el('h3','sectiontitle',t));
-  const controls={};let docEditor=el('div'),f;
-  addHeading('Identificación');
-  const docInfo=el('div','record');identitySummary(docInfo,declaredIdentity(data.identity));editor.append(docInfo);
-  docEditor.hidden=data.identity.revision>0;f=documentFields(docEditor,'personalIdentity');
-  const editDoc=button('Editar documento',()=>{docEditor.hidden=false;editDoc.hidden=true},'block secondary');editDoc.hidden=data.identity.revision===0;editor.append(editDoc,docEditor);
-  for(const [i,[k,label,kind,max]] of demographicFields.entries()){
-   if(i===0)addHeading('Información personal');if(k==='phone')addHeading('Contacto y domicilio');if(k==='occupation')addHeading('Información laboral');if(k==='emergency_name')addHeading('Contacto de emergencia');
-   const row=el('div','field'),l=el('label','',label),n=el(Array.isArray(kind)?'select':'input');n.id='personal_'+k;l.htmlFor=n.id;
-   if(Array.isArray(kind)){for(const [v,name] of kind){const o=el('option','',name);o.value=v;n.append(o)}}else{n.type=kind;n.maxLength=max;n.autocomplete='off';if(kind==='date')n.max=today()}
-   n.value=k==='occupation'?displayedOccupation(data.personal):data.personal?.[k]??(Array.isArray(kind)?'unknown':k==='country'?'Ecuador':'');row.append(l,n);editor.append(row);controls[k]=n;
-   if(k==='birth_date'){const age=el('p','muted');const calc=()=>{const a=ageAt(n.value);age.textContent=a===null?'Edad calculada automáticamente':'Edad: '+a+' años'};n.addEventListener('input',calc);calc();editor.append(age)}
-  }
-  const check=el('input');check.type='checkbox';const l=el('label','check');l.append(check,el('span','','Confirmo que los datos son correctos y deseo guardarlos en mi cuenta.'));editor.append(l);
+  const editor=el('div','faber-editor');editor.hidden=!!data.personal;
+   const controls={};const docEditor=el('div','faber-document-editor');let f;
+   for(const [title,ico,subtitle,keys] of personalGroups){
+    const card=el('section','faber-form-card');card.append(sectionHeading(title,ico,subtitle));
+    if(title==='Identificación'){
+     const docInfo=el('div','faber-identity-info');docInfo.id='faberIdentityInfo';if(data.identity.revision>0)identitySummary(docInfo,declaredIdentity(data.identity));else docInfo.hidden=true;card.append(docInfo);
+     docEditor.hidden=data.identity.revision>0;f=documentFields(docEditor,'personalIdentity');
+     const editDoc=button('Editar documento',()=>{docEditor.hidden=false;editDoc.hidden=true},'block secondary');editDoc.id='faberEditDocument';editDoc.hidden=data.identity.revision===0;card.append(editDoc,docEditor);
+    }
+    const group=el('div','faber-field-grid');
+    for(const k of keys){
+     const [,label,kind,max]=demographicFields.find(field=>field[0]===k);
+     const row=el('div','field faber-field'+(wideFields.has(k)?' wide':'')),l=el('label'),n=el(Array.isArray(kind)?'select':'input');n.id='personal_'+k;l.htmlFor=n.id;
+     if(fieldIcons[k])l.append(icon(fieldIcons[k]));l.append(document.createTextNode(label));
+     if(Array.isArray(kind)){for(const [v,name] of kind){const o=el('option','',name);o.value=v;n.append(o)}}else{n.type=kind;n.maxLength=max;n.autocomplete='off';if(kind==='date')n.max=today()}
+     n.value=k==='occupation'?displayedOccupation(data.personal):data.personal?.[k]??(Array.isArray(kind)?'unknown':k==='country'?'Ecuador':'');row.append(l,n);group.append(row);controls[k]=n;
+     if(k==='birth_date'){const age=el('p','faber-age');const calc=()=>{const a=ageAt(n.value);age.textContent=a===null?'Edad automática':'Edad: '+a+' años'};n.addEventListener('input',calc);calc();row.append(age)}
+    }
+    card.append(group);editor.append(card);
+   }
+   const docInfo=editor.querySelector('#faberIdentityInfo'),editDoc=editor.querySelector('#faberEditDocument');
+   const check=el('input');check.type='checkbox';const l=el('label','check');l.append(check,el('span','','Confirmo que los datos son correctos y deseo guardarlos en mi cuenta.'));editor.append(l);
   const edit=button('Editar datos personales',()=>{editor.hidden=false;edit.hidden=true;current.hidden=true;statusText('Puedes corregir tus datos sin cambiar tu código único.')},'block secondary');edit.hidden=!data.personal;
   const save=button(!doctor&&(onboarding||firstSave)?'Guardar datos personales y continuar':'Guardar datos personales',()=>work(async e=>{
    await verified();if(doctor&&selected!==patientCode)return;
@@ -203,9 +225,9 @@ async function personalSetup(enterEpoch=epoch,patientCode=null,onboarding=false)
    if(!check.checked)return statusText('Confirma los datos antes de guardar.');
    let saved;try{saved=personalRecord(await rpc('faber_account_personal_save',{p_expected_revision:data.revision,p_identity_revision:data.identity.revision,p_personal:personal,p_doc:d.doc,p_kind:d.kind,p_country:d.country,p_confirm:true,p_code:patientCode}))}catch{if(e===epoch&&root.contains(s))statusText('No se pudieron guardar los datos. Verifica el documento o vuelve a abrir la ficha si hubo cambios.');return}
    if(e!==epoch||!root.contains(s)||(doctor&&selected!==patientCode))return;
-   data=saved;if(!doctor&&(onboarding||firstSave)){await clinicalQuestionnaire(true);return}f.clear();check.checked=false;docEditor.hidden=true;editDoc.hidden=false;docInfo.replaceChildren();identitySummary(docInfo,declaredIdentity(data.identity));editor.hidden=true;current.hidden=false;edit.hidden=false;summary();statusText('Datos guardados. Código único: '+data.code);
+   data=saved;if(!doctor&&(onboarding||firstSave)){await clinicalQuestionnaire(true);return}f.clear();check.checked=false;docEditor.hidden=true;editDoc.hidden=false;docInfo.hidden=false;docInfo.replaceChildren();identitySummary(docInfo,declaredIdentity(data.identity));editor.hidden=true;current.hidden=false;edit.hidden=false;summary();statusText('Datos guardados. Código único: '+data.code);
   }),'block');
-  editor.append(save);s.append(edit,editor);if(doctor||!firstSave)s.append(button(doctor?'Volver al expediente':'Continuar a Anamnesis',doctor?back:()=>clinicalQuestionnaire(onboarding),'block secondary'));if(onboarding&&!doctor)s.append(el('h3','sectiontitle','Aplicaciones bloqueadas'),grid(patientModuleTiles(false)));
+  save.classList.add('faber-primary');editor.append(save);s.append(edit,editor);if(doctor||!firstSave)s.append(button(doctor?'Volver al expediente':'Continuar a Anamnesis',doctor?back:()=>clinicalQuestionnaire(onboarding),'block secondary'));if(onboarding&&!doctor)lockedApplications(s);s.append($('portalStatus'));
   if(data.identity.revision>0){const kind=$('personalIdentityKind'),country=$('personalIdentityCountry');kind.value=data.identity.document_kind;kind.dispatchEvent(new Event('change'));country.value=data.identity.document_country}
  }catch{if(enterEpoch===epoch&&root.contains(s)){current.replaceChildren();text(current,'No se pudieron consultar los datos personales.');statusText('Comprueba la sesión y vuelve a intentarlo.');}}
 }
