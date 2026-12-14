@@ -114,7 +114,7 @@ const demographicFields=[
  ['sex','Sexo biológico',[['unknown','No informado'],['f','Femenino'],['m','Masculino'],['other','Otro / intersexual']],150],
  ['gender','Género (opcional)','text',150],
  ['marital_status','Estado civil',[['unknown','No informado'],['single','Soltero/a'],['married','Casado/a'],['union','Unión de hecho'],['divorced','Divorciado/a'],['widowed','Viudo/a'],['separated','Separado/a'],['other','Otro']],150],
- ['phone','Teléfono','tel',30],['nationality','Nacionalidad','text',150],['country','País de residencia','text',150],['province','Provincia','text',150],['city','Ciudad o cantón','text',150],['address','Dirección domiciliaria','text',250],['occupation','Ocupación','text',150],['profession','Profesión','text',150],['emergency_name','Contacto de emergencia (opcional)','text',150],['emergency_relationship','Parentesco / relación','text',150],['emergency_phone','Teléfono de emergencia','tel',30]
+ ['phone','Teléfono','tel',30],['nationality','Nacionalidad','text',150],['country','País de residencia','text',150],['province','Provincia','text',150],['city','Ciudad o cantón','text',150],['address','Dirección domiciliaria','text',250],['occupation','Ocupación','text',150],['emergency_name','Contacto de emergencia (opcional)','text',150],['emergency_relationship','Parentesco / relación','text',150],['emergency_phone','Teléfono de emergencia','tel',30]
 ];
 function personalRecord(data){
  if(!data||!Number.isInteger(data.revision)||data.revision<0||typeof data.email!=='string'||!data.identity||!Number.isInteger(data.identity.revision))throw Error('Ficha no disponible');
@@ -122,13 +122,15 @@ function personalRecord(data){
  if(data.revision>0&&(!data.personal||!data.code||demographicFields.some(([k])=>typeof data.personal[k]!=='string')))throw Error('Ficha incompleta');
  return data;
 }
+// Keep the legacy profession value for RPC compatibility and existing records.
+function displayedOccupation(personal){return personal?.occupation?.trim()||personal?.profession?.trim()||''}
 function showPersonalSummary(s,data){
  value(s,'Código único',data.code||'Se asigna al guardar por primera vez');
  value(s,'Correo de la cuenta',data.email);
  identitySummary(s,declaredIdentity(data.identity));
  if(!data.personal){text(s,'Completa los datos personales para finalizar tu registro.');return}
  for(const [k,label,kind] of demographicFields){
-  const v=data.personal[k];value(s,label,Array.isArray(kind)?kind.find(x=>x[0]===v)?.[1]||'No informado':v||'No informado');
+  const v=k==='occupation'?displayedOccupation(data.personal):data.personal[k];value(s,label,Array.isArray(kind)?kind.find(x=>x[0]===v)?.[1]||'No informado':v||'No informado');
   if(k==='birth_date')value(s,'Edad calculada',ageAt(v));
  }
  value(s,'Versión de la ficha',data.revision);
@@ -161,7 +163,7 @@ async function personalSetup(enterEpoch=epoch,patientCode=null){
    if(i===0)addHeading('Información personal');if(k==='phone')addHeading('Contacto y domicilio');if(k==='occupation')addHeading('Información laboral');if(k==='emergency_name')addHeading('Contacto de emergencia');
    const row=el('div','field'),l=el('label','',label),n=el(Array.isArray(kind)?'select':'input');n.id='personal_'+k;l.htmlFor=n.id;
    if(Array.isArray(kind)){for(const [v,name] of kind){const o=el('option','',name);o.value=v;n.append(o)}}else{n.type=kind;n.maxLength=max;n.autocomplete='off';if(kind==='date')n.max=today()}
-   n.value=data.personal?.[k]??(Array.isArray(kind)?'unknown':k==='country'?'Ecuador':'');row.append(l,n);editor.append(row);controls[k]=n;
+   n.value=k==='occupation'?displayedOccupation(data.personal):data.personal?.[k]??(Array.isArray(kind)?'unknown':k==='country'?'Ecuador':'');row.append(l,n);editor.append(row);controls[k]=n;
    if(k==='birth_date'){const age=el('p','muted');const calc=()=>{const a=ageAt(n.value);age.textContent=a===null?'Edad calculada automáticamente':'Edad: '+a+' años'};n.addEventListener('input',calc);calc();editor.append(age)}
   }
   const check=el('input');check.type='checkbox';const l=el('label','check');l.append(check,el('span','','Confirmo que los datos son correctos y deseo guardarlos en mi cuenta.'));editor.append(l);
@@ -169,6 +171,7 @@ async function personalSetup(enterEpoch=epoch,patientCode=null){
   const save=button('Guardar datos personales',()=>work(async e=>{
    await verified();if(doctor&&selected!==patientCode)return;
    const personal=Object.fromEntries(demographicFields.map(([k])=>[k,controls[k].value.trim()]));
+   personal.profession=data.personal?.profession??'';
    if(personal.first_names.length<2||personal.last_names.length<2||ageAt(personal.birth_date)===null)return statusText('Revisa los nombres, apellidos y fecha de nacimiento.');
    let d={doc:null,kind:null,country:null};if(!docEditor.hidden){d=f.read();if(d.error)return statusText(d.error)}
    if(!check.checked)return statusText('Confirma los datos antes de guardar.');
