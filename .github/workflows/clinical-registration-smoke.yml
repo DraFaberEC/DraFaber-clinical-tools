@@ -7,6 +7,7 @@ on:
       - '.github/workflows/clinical-registration-smoke.yml'
       - 'clinical-access-20261214-v9.js'
       - 'clinical.html'
+      - 'clinical-portal-v1.css'
       - 'acceso-clinical.html'
 permissions:
   contents: read
@@ -81,6 +82,7 @@ jobs:
             `;
             const {readFile}=await import('node:fs/promises');
             await page.route('**/acceso-clinical.html*',async route=>route.fulfill({body:await readFile(process.env.GITHUB_WORKSPACE+'/acceso-clinical.html','utf8'),contentType:'text/html'}));
+            await page.route('**/clinical-portal-v1.css*',async route=>route.fulfill({body:await readFile(process.env.GITHUB_WORKSPACE+'/clinical-portal-v1.css','utf8'),contentType:'text/css'}));
             await page.route('**/clinical-access-20261214-v9.js*',async route=>{
               const source=await readFile(process.env.GITHUB_WORKSPACE+'/clinical-access-20261214-v9.js','utf8');
               const replaced=source.replace(/import \{createClient\} from '[^']+';/,mock);
@@ -120,13 +122,16 @@ jobs:
             console.log('Ordered onboarding and locked modules: PASS');
             for (const name of ['Lab','PhenoAge','BodyTrack','Longeva']) {
               await page.locator('button.module').filter({has:page.getByText(name,{exact:true})}).click();
-              await page.getByRole('button',{name:'Abrir evaluación',exact:true}).click();
-              await page.getByText('Formulario abierto. Puedes realizar una evaluación de prueba.',{exact:true}).waitFor({timeout:25000});
+              await page.locator('iframe.embedded-tool').waitFor({state:'visible'});
+              await page.locator('.patient-app-status[hidden]').waitFor({state:'attached',timeout:25000});
               assert.equal(await page.locator('iframe.embedded-tool').count(),1);
+              assert.equal(await page.getByRole('button',{name:'Abrir evaluación',exact:true}).count(),0);
+              assert.equal(await page.locator('main>.brand').isVisible(),false);
+              assert.ok(await page.locator('iframe.embedded-tool').evaluate(f=>f.getBoundingClientRect().height>innerHeight*.75),'Embedded application should occupy most of the screen');
               console.log('Patient module ready: '+name);
-              await page.getByRole('button',{name:'Cerrar evaluación y volver',exact:true}).click();
-              await page.getByRole('button',{name:'Volver',exact:true}).click();
+              await page.getByRole('button',{name:'Cerrar y volver',exact:true}).click();
               await page.getByText('Mis evaluaciones',{exact:true}).waitFor();
+              assert.equal(await page.locator('main>.brand').isVisible(),true);
             }
           } finally { await browser.close(); }
           JS
