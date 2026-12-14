@@ -164,6 +164,13 @@ jobs:
             await page.getByText('Mis evaluaciones',{exact:true}).waitFor();
             assert.equal(await page.locator('button.module:disabled').count(),0);
             console.log('Ordered onboarding and locked modules: PASS');
+            await page.getByRole('button',{name:'Ver mi historial',exact:true}).click();
+            await page.getByText('Historial no habilitado',{exact:true}).first().waitFor();
+            assert.equal(await page.locator('button.module:disabled').count(),4);
+            assert.equal(await page.getByText('Mi historial de evaluaciones',{exact:true}).count(),1);
+            await page.getByRole('button',{name:'Volver',exact:true}).click();
+            await page.getByText('Mis evaluaciones',{exact:true}).waitFor();
+            console.log('Unverified account history is isolated: PASS');
             for (const name of ['Lab','PhenoAge','BodyTrack','Longeva']) {
               await page.locator('button.module').filter({has:page.getByText(name,{exact:true})}).click();
               await page.locator('iframe.embedded-tool').waitFor({state:'visible'});
