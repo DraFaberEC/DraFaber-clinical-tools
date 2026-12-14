@@ -1,6 +1,6 @@
 
 import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm';
-import {createSessionBridge} from './lib/session-bridge-v1.js?v=signup3';
+import {createSessionBridge} from './lib/session-bridge-v1.js?v=signup4';
 import {createClinicalBridge} from './lib/clinical-bridge-v1.js';
 import {pilotContext,labInputs,formUrl} from './lib/form-context-pilot-v1.js';
 const client=createClient('https://dbwjwmbfhrxnnbvcpaum.supabase.co','sb_publishable_hVvh0EBzAgKvxs4wDespzA_6nCNcjrx',{auth:{persistSession:false,autoRefreshToken:true,detectSessionInUrl:false,flowType:'pkce'}});
@@ -34,7 +34,7 @@ async function verified(){const s=await session.status();if(s.status!=='active'|
 async function work(fn){if(busy)return;busy=true;const before=epoch,buttons=Array.from(root.querySelectorAll('button')).filter(b=>!b.disabled);buttons.forEach(b=>b.disabled=true);statusText('Procesando…');try{await fn(before)}catch{if(epoch===before)statusText('No fue posible completar la operación. Comprueba la sesión y los permisos de prueba.')}finally{busy=false;buttons.forEach(b=>b.disabled=false)}}
 async function logout(){clear();try{await session.signOut();login('Sesión cerrada.')}catch{login('La pantalla se ha limpiado. No se pudo confirmar el cierre remoto; cierre el navegador.')} }
 function login(msg=''){const s=panel('Iniciar sesión','entry');text(s,'Accede o crea tu cuenta de paciente. El almacenamiento clínico permanece restringido a pruebas; no registres datos clínicos reales.');fields(s,[['email','Correo electrónico','email',254],['pass','Contraseña','password',0]]);s.append(button('Iniciar sesión',()=>work(async e=>{const mail=$('email').value,pass=$('pass').value;$('pass').value='';let st;try{st=await session.passwordLogin(mail,pass)}catch(err){if(e===epoch)statusText(err.message||'No se pudo ingresar.');return}if(e!==epoch)return;if(st.status==='confirmation_pending'){registrationPending(mail);return}await route(st,e)}),'block'));
-s.append(button('Ingresar con código por correo',()=>work(async e=>{const mail=$('email').value;await session.requestOtp(mail,true);if(e!==epoch)return;otp(mail)}),'block secondary'),button('Crear mi cuenta',registrationInfo,'block secondary'));statusBox(s);s.append(anchor('Gestionar identidad y autorizaciones','./identity.html'));draw(s);statusText(msg)}
+s.append(button('Ingresar con código por correo',()=>work(async e=>{const mail=$('email').value;await session.requestOtp(mail,true);if(e!==epoch)return;otp(mail)}),'block secondary'),button('Crear mi cuenta',registrationInfo,'block secondary'),button('No recibí la confirmación',()=>{const mail=$('email').value.trim();if(!mail||!$('email').checkValidity())return statusText('Escribe el correo que utilizaste al registrarte.');registrationPending(mail)},'block secondary'));statusBox(s);draw(s);statusText(msg)}
 function registrationInfo(){
  if(state?.role==='doctor'){reviewIdentity();return}
  const s=panel('Crear mi cuenta','entry');s.append(nav(()=>login()));
@@ -61,7 +61,7 @@ function registrationPending(mail){
  fields(s,[['regOtp','Código de confirmación (si lo recibiste)','text',10]]);
  s.append(button('Verificar código',()=>work(async e=>{const t=$('regOtp').value.trim();$('regOtp').value='';if(!/^\d{6,10}$/.test(t))return statusText('Introduce el código recibido.');const st=await session.verifyOtp(mail,t);if(e===epoch)await route(st,e)}),'block'),
  button('Ya confirmé mi correo · Iniciar sesión',()=>{login();$('email').value=mail},'block secondary'),
- button('Reenviar correo de confirmación',()=>work(async e=>{await session.resendRegistration(mail);if(e===epoch)statusText('Solicitud de reenvío recibida. Comprueba tu bandeja de entrada.')}),'block secondary'),
+ button('Reenviar correo de confirmación',()=>work(async e=>{try{await session.resendRegistration(mail);if(e===epoch)statusText('Solicitud de reenvío recibida. Comprueba tu bandeja de entrada.')}catch(err){if(e===epoch)statusText(err.message||'No se pudo reenviar el correo.')}}),'block secondary'),
  button('Volver al registro',registrationInfo,'block secondary'));statusBox(s);draw(s)
 }
 function otp(mail){const s=panel('Código de acceso','entry');s.append(nav(()=>login()));text(s,'Si la cuenta autorizada existe, el servidor enviará un código al correo.');fields(s,[['otp','Código recibido','text',10]]);s.append(button('Confirmar código',()=>work(async e=>{const v=$('otp').value.trim();$('otp').value='';const st=await session.verifyOtp(mail,v);if(e===epoch)await route(st,e)}),'block'));statusBox(s);draw(s)}
@@ -251,4 +251,4 @@ window.addEventListener('pageshow',e=>{if(e.persisted){clear();client.auth.signO
 // Confirmation links are processed by Auth; no session tokens are accepted from URLs.
 const incoming=new URL(location.href);
 const callback=incoming.searchParams.has('code')||incoming.searchParams.has('error')||incoming.searchParams.has('error_code')||/(access_token|refresh_token|error_description)=/.test(incoming.hash);
-if(callback){history.replaceState(null,'',location.pathname);login('Si confirmaste tu correo, inicia sesión con tu contraseña. Si el enlace falló, vuelve a solicitarlo.')}else login();
+if(callback){const failed=incoming.searchParams.has('error')||incoming.searchParams.has('error_code')||/(?:^#|&)error(?:_code|_description)?=/.test(incoming.hash);history.replaceState(null,'',location.pathname);login(failed?'El enlace de confirmación no pudo validarse. Escribe tu correo y selecciona No recibí la confirmación para solicitar otro.':'Si confirmaste tu correo, inicia sesión con tu contraseña.')}else login();
