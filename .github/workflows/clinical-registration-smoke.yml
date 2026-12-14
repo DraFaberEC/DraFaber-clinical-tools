@@ -138,7 +138,9 @@ jobs:
             await page.locator('#personalIdentityDoc').fill('DEMO1234');
             await page.locator('#personal_first_names').fill('Paciente');
             await page.locator('#personal_last_names').fill('Prueba');
-            await page.locator('#personal_birth_date').fill('1980-05-14');
+            await page.locator('#personal_birth_date').fill('1993-12-20');
+            await page.locator('#personal_gender').fill('Mujer');
+            await page.locator('#personal_sex').selectOption('f');
             assert.equal(await page.locator('#personal_profession').count(),0);
             await page.getByRole('checkbox').check();
             await page.getByRole('button',{name:'Guardar datos personales y continuar',exact:true}).click();
@@ -180,7 +182,7 @@ jobs:
               assert.equal(await page.locator('main>.brand').isVisible(),false);
               assert.ok(await page.locator('iframe.embedded-tool').evaluate(f=>f.getBoundingClientRect().height>innerHeight*.75),'Embedded application should occupy most of the screen');
               if(name==='Lab'){
-                const app=page.frameLocator('iframe.embedded-tool');
+                const app=page.frameLocator('iframe[title="Lab · evaluación del paciente"]');
                 await app.getByRole('button',{name:'Iniciar análisis →',exact:true}).click();
                 assert.equal(await app.locator('#gender').isVisible(),false);
                 assert.equal(await app.locator('#sex').isVisible(),false);
@@ -193,8 +195,20 @@ jobs:
                 assert.equal(await app.locator('#fileb').evaluate(n=>n.files.length),1);
                 await app.locator('#verified').check();
                 await app.getByRole('button',{name:'Generar análisis',exact:true}).click();
-                await app.locator('#report .hero').waitFor({state:'visible'});
-                assert.match(await app.locator('#report .hero').innerText(),/Paciente DEMO/i);
+                const preview=page.frameLocator('iframe[title="Informe FaberLab · perfil de Clinical"]');
+                await preview.locator('#report .hero').waitFor({state:'visible',timeout:30000});
+                const hero=await preview.locator('#report .hero').innerText();
+                assert.match(hero,/Paciente Prueba · 32 años · Género: Mujer/);
+                assert.match(hero,/FAB-R-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/);
+                assert.doesNotMatch(hero,/Paciente DEMO|FAB-TEST-0001/);
+                assert.match(await preview.locator('[data-clinical-identity="details"]').innerText(),/10\/12\/2026/);
+                assert.match(await preview.locator('#report').innerText(),/PRUEBA \/ SIMULACIÓN/);
+                assert.equal(await app.locator('#names').inputValue(),'Paciente DEMO');
+                assert.equal(await app.locator('#sex').inputValue(),'f');
+                assert.equal(await page.locator('iframe[title="Informe FaberLab · perfil de Clinical"]').getAttribute('sandbox'),'allow-same-origin allow-modals');
+                await page.getByRole('button',{name:'Volver al análisis',exact:true}).click();
+                await app.locator('#fileb').waitFor({state:'visible'});
+                console.log('Central account identity and exam-date age, no identifiers passed to OCR: PASS');
                 await app.locator('#fileb').setInputFiles({name:'invalido.pdf',mimeType:'application/pdf',buffer:Buffer.from('invalid pdf')});
                 await app.getByText(/No se pudo completar la lectura. El archivo sigue seleccionado/).waitFor({timeout:90000});
                 assert.equal(await app.locator('#fileb').evaluate(n=>n.files.length),1);
