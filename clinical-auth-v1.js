@@ -1,9 +1,9 @@
 
 import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm';
-import {createSessionBridge} from './lib/session-bridge-v1.js';
+import {createSessionBridge} from './lib/session-bridge-v1.js?v=signup1';
 import {createClinicalBridge} from './lib/clinical-bridge-v1.js';
 import {pilotContext,labInputs,formUrl} from './lib/form-context-pilot-v1.js';
-const client=createClient('https://dbwjwmbfhrxnnbvcpaum.supabase.co','sb_publishable_hVvh0EBzAgKvxs4wDespzA_6nCNcjrx',{auth:{persistSession:false,autoRefreshToken:true,detectSessionInUrl:false}});
+const client=createClient('https://dbwjwmbfhrxnnbvcpaum.supabase.co','sb_publishable_hVvh0EBzAgKvxs4wDespzA_6nCNcjrx',{auth:{persistSession:false,autoRefreshToken:true,detectSessionInUrl:false,flowType:'pkce'}});
 const session=createSessionBridge(client),clinical=createClinicalBridge(client);
 const root=document.getElementById('app');
 const links={Lab:'https://drafaberec.github.io/faber-lab/faber-lab-v12-integration.html',PhenoAge:'https://drafaberec.github.io/faber-bioage/faber-phenoage-v07-integration.html',BodyTrack:'https://drafaberec.github.io/faber-bodytrack/faber-bodytrack-v12-integration.html',Longeva:'./longeva.html'};
@@ -32,9 +32,37 @@ async function rpc(name,args={}){const r=await client.rpc(name,args);if(r.error)
 async function verified(){const s=await session.status();if(s.status!=='active'||!state||s.role!==state.role||(state.role==='patient'&&s.registered!==state.registered)){clear();login('Tu sesión ha caducado o cambió su autorización.');throw Error('Sesión no vigente.')}return s}
 async function work(fn){if(busy)return;busy=true;const before=epoch,buttons=Array.from(root.querySelectorAll('button')).filter(b=>!b.disabled);buttons.forEach(b=>b.disabled=true);statusText('Procesando…');try{await fn(before)}catch{if(epoch===before)statusText('No fue posible completar la operación. Comprueba la sesión y los permisos de prueba.')}finally{busy=false;buttons.forEach(b=>b.disabled=false)}}
 async function logout(){clear();try{await session.signOut();login('Sesión cerrada.')}catch{login('La pantalla se ha limpiado. No se pudo confirmar el cierre remoto; cierre el navegador.')} }
-function login(msg=''){const s=panel('Iniciar sesión','entry');text(s,'Acceso conectado al servidor. Por ahora solo cuentas de prueba autorizadas; no registre datos clínicos reales.');fields(s,[['email','Correo electrónico','email',254],['pass','Contraseña','password',0]]);s.append(button('Iniciar sesión',()=>work(async e=>{const mail=$('email').value,pass=$('pass').value;$('pass').value='';const st=await session.passwordLogin(mail,pass);if(e!==epoch)return;await route(st,e)}),'block'));
+function login(msg=''){const s=panel('Iniciar sesión','entry');text(s,'Accede o crea tu cuenta de paciente. El almacenamiento clínico permanece restringido a pruebas; no registres datos clínicos reales.');fields(s,[['email','Correo electrónico','email',254],['pass','Contraseña','password',0]]);s.append(button('Iniciar sesión',()=>work(async e=>{const mail=$('email').value,pass=$('pass').value;$('pass').value='';const st=await session.passwordLogin(mail,pass);if(e!==epoch)return;await route(st,e)}),'block'));
 s.append(button('Ingresar con código por correo',()=>work(async e=>{const mail=$('email').value;await session.requestOtp(mail,true);if(e!==epoch)return;otp(mail)}),'block secondary'),button('Crear mi cuenta',registrationInfo,'block secondary'));statusBox(s);s.append(anchor('Gestionar identidad y autorizaciones','./identity.html'));draw(s);statusText(msg)}
-function registrationInfo(){const s=panel('Crear mi cuenta','entry');s.append(nav(()=>login()));text(s,'El alta autónoma estará disponible cuando se habilite y compruebe la confirmación del correo, la verificación de identidad y la protección de datos. El registro clínico se completa en Anamnesis, una sola vez, tras verificar la cuenta. Actualmente las altas se mantienen cerradas para pruebas controladas.');s.append(button('Volver al inicio de sesión',()=>login(),'block'));draw(s)}
+function registrationInfo(){
+ if(state?.role==='doctor'){reviewIdentity();return}
+ const s=panel('Crear mi cuenta','entry');s.append(nav(()=>login()));
+ text(s,'Crea tu cuenta de paciente con un correo al que tengas acceso. Confirma el correo antes de ingresar. La cuenta de acceso es real; por ahora el expediente clínico permanece restringido a pruebas y no debes introducir datos de salud reales.');
+ fields(s,[['regEmail','Correo electrónico','email',254],['regPassword','Crear contraseña (mínimo 12 caracteres)','password',72],['regConfirm','Confirmar contraseña','password',72]]);
+ for(const id of ['regPassword','regConfirm']){const n=s.querySelector('#'+id);n.autocomplete='new-password';n.minLength=12}
+ const l=el('label','check'),check=el('input');check.type='checkbox';l.append(check,el('span','','Confirmo que controlo este correo y deseo crear una cuenta de paciente. Entiendo que el almacenamiento clínico aún está restringido a pruebas.'));s.append(l);
+ s.append(button('Crear cuenta',()=>work(async e=>{
+ const mail=$('regEmail').value.trim(),password=$('regPassword').value,confirmation=$('regConfirm').value;
+ if(!mail||!$('regEmail').checkValidity())return statusText('Escribe un correo válido.');
+ if(password.length<12||new TextEncoder().encode(password).length>72)return statusText('Usa entre 12 y 72 caracteres, sin superar 72 bytes.');
+ if(password!==confirmation)return statusText('Las contraseñas no coinciden.');
+ if(!check.checked)return statusText('Confirma que deseas crear la cuenta.');
+ $('regPassword').value='';$('regConfirm').value='';
+ try{await session.registerPatient(mail,password,confirmation,true)}catch(err){if(e===epoch&&root.contains(s))statusText(err.message||'No se pudo completar el registro.');return}
+ if(e===epoch&&root.contains(s))registrationPending(mail);
+ }),'block'));statusBox(s);draw(s)
+}
+function registrationPending(mail){
+ const s=panel('Confirma tu correo','entry');
+ text(s,'Si la solicitud fue aceptada y el servicio de correo está configurado, recibirás un mensaje para verificar tu dirección. Revisa también correo no deseado. Si ya tienes una cuenta, inicia sesión con tu contraseña.');
+ value(s,'Correo',mail);
+ text(s,'Abre el enlace de confirmación del correo y regresa a Clinical para iniciar sesión. Si recibes un código numérico, puedes usarlo aquí.');
+ fields(s,[['regOtp','Código de confirmación (si lo recibiste)','text',10]]);
+ s.append(button('Verificar código',()=>work(async e=>{const t=$('regOtp').value.trim();$('regOtp').value='';if(!/^\d{6,10}$/.test(t))return statusText('Introduce el código recibido.');const st=await session.verifyOtp(mail,t);if(e===epoch)await route(st,e)}),'block'),
+ button('Ya confirmé mi correo · Iniciar sesión',()=>{login();$('email').value=mail},'block secondary'),
+ button('Reenviar correo de confirmación',()=>work(async e=>{await session.resendRegistration(mail);if(e===epoch)statusText('Solicitud de reenvío recibida. Comprueba tu bandeja de entrada.')}),'block secondary'),
+ button('Volver al registro',registrationInfo,'block secondary'));statusBox(s);draw(s)
+}
 function otp(mail){const s=panel('Código de acceso','entry');s.append(nav(()=>login()));text(s,'Si la cuenta autorizada existe, el servidor enviará un código al correo.');fields(s,[['otp','Código recibido','text',10]]);s.append(button('Confirmar código',()=>work(async e=>{const v=$('otp').value.trim();$('otp').value='';const st=await session.verifyOtp(mail,v);if(e===epoch)await route(st,e)}),'block'));statusBox(s);draw(s)}
 async function route(st,e){if(e!==epoch)return;if(st.status!=='active'){clear();login('No se confirmó una sesión activa.');return}state=st;if(st.role==='mfa_required'){await mfa(e);return}if(st.role==='patient'){if(!st.registered||!st.documentIdentityVerified){unverified();return}code=await clinical.myCode();if(e!==epoch)return;if(!code){clear();login('Identidad no confirmada.');return}await loadProfile(null,e);if(e===epoch){if(profile&&!profile.profile)startWizard();else home()}}else if(st.role==='doctor'){home()}else{clear();login('Acceso no autorizado.')}}
 async function mfa(e){const list=await session.factors();if(e!==epoch)return;const s=panel('Verificación profesional','entry');text(s,'El segundo factor es obligatorio para el panel médico.');const select=el('select');select.id='factor';select.setAttribute('aria-label','Autenticador');for(const f of list){const o=el('option','',f.label);o.value=f.id;select.append(o)}s.append(select);fields(s,[['mfacode','Código de seis dígitos','text',6]]);const b=button('Verificar',()=>work(async ep=>{const v=$('mfacode').value.trim();$('mfacode').value='';const st=await session.verifyMfa($('factor').value,v);if(ep===epoch)await route(st,ep)}),'block');b.disabled=!list.length;s.append(b,button('Cerrar sesión',logout,'block secondary'));if(!list.length)text(s,'No consta un autenticador verificado. Solicite la configuración del acceso profesional.');statusBox(s);draw(s)}
@@ -183,4 +211,7 @@ statusBox(s);const a=el('div','actions'),prev=button('Anterior',()=>{step--;wiza
 client.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){clear();login('Sesión cerrada.')}});
 window.addEventListener('pagehide',()=>{clear();client.auth.stopAutoRefresh()});
 window.addEventListener('pageshow',e=>{if(e.persisted){clear();client.auth.signOut({scope:'local'}).catch(()=>{});login('Inicia sesión nuevamente.')}});
-login();
+// Confirmation links are processed by Auth; no session tokens are accepted from URLs.
+const incoming=new URL(location.href);
+const callback=incoming.searchParams.has('code')||incoming.searchParams.has('error')||incoming.searchParams.has('error_code')||/(access_token|refresh_token|error_description)=/.test(incoming.hash);
+if(callback){history.replaceState(null,'',location.pathname);login('Si confirmaste tu correo, inicia sesión con tu contraseña. Si el enlace falló, vuelve a solicitarlo.')}else login();
