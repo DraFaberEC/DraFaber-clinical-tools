@@ -95,6 +95,8 @@ jobs:
             await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();
             await page.getByText('Completa tu registro · Paso 1 de 3',{exact:true}).waitFor();
             assert.equal(await page.locator('button.module:disabled').count(),4);
+            assert.equal(await page.locator('.faber-editor .faber-form-card').count(),4);
+            assert.equal(await page.locator('main>.brand img').count(),1);
             assert.equal(await page.getByRole('button',{name:'Continuar a Anamnesis',exact:true}).count(),0);
             await page.locator('#personalIdentityKind').selectOption('PASAPORTE');
             await page.locator('#personalIdentityDoc').fill('DEMO1234');
@@ -106,13 +108,19 @@ jobs:
             await page.getByRole('button',{name:'Guardar datos personales y continuar',exact:true}).click();
             await page.getByText('Completa tu registro · Paso 2 de 3',{exact:true}).waitFor();
             assert.equal(await page.locator('button.module:disabled').count(),4);
-            await page.getByRole('button',{name:'Siguiente',exact:true}).click();
-            await page.getByText('Selecciona una respuesta para continuar.',{exact:true}).waitFor();
-            for(let i=0;i<10;i++){
-              await page.locator('.choices button').first().click();
-              await page.getByRole('button',{name:'Siguiente',exact:true}).click();
+            assert.equal(await page.locator('.faber-accordion').count(),8);
+            assert.equal(await page.locator('main>.brand img').count(),1);
+            await page.getByRole('button',{name:'Guardar Anamnesis',exact:true}).click();
+            await page.getByText('Completa todas las preguntas o selecciona No informado / No sé.',{exact:true}).waitFor();
+            for(const key of ['personal','family','surgery','allergy','medication','reproductive','smoking','alcohol','activity','sleep']){
+              const question=page.locator('[data-question="'+key+'"]');
+              const card=page.locator('.faber-accordion').filter({has:question});
+              if(await card.getAttribute('open')===null)await card.locator('summary').click();
+              await question.locator('button').first().click();
+              assert.equal(await question.locator('button[aria-pressed=true]').count(),1);
             }
-            await page.getByRole('button',{name:'Siguiente',exact:true}).click();
+            assert.equal(await page.locator('.faber-answer-progress progress').getAttribute('value'),'10');
+            assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'Form horizontal overflow');
             await page.getByRole('button',{name:'Guardar Anamnesis',exact:true}).waitFor();
             assert.equal(await page.locator('button.module:disabled').count(),4);
             await page.getByRole('checkbox').check();
