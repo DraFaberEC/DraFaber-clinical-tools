@@ -5,6 +5,9 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/clinical-registration-smoke.yml'
+      - 'clinical-access-20261214-v9.js'
+      - 'clinical.html'
+      - 'acceso-clinical.html'
 permissions:
   contents: read
 jobs:
@@ -12,6 +15,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     steps:
+      - uses: actions/checkout@v4
       - name: Install pinned browser test dependency
         run: |
           mkdir -p "$RUNNER_TEMP/clinical-smoke"
@@ -59,19 +63,61 @@ jobs:
             const page = await browser.newPage({viewport:{width:390,height:844}});
             // Intercept all backend calls and mock only the published portal's client.
             await page.route('https://dbwjwmbfhrxnnbvcpaum.supabase.co/**',r=>r.abort());
-            const mock = "const createClient=()=>({auth:{signInWithPassword:async()=>({data:{}}),onAuthStateChange(){},stopAutoRefresh(){},signOut:async()=>({data:{}})},rpc:async(name)=>({data:name==='faber_session_status'?{status:'active',role:'patient',registered:false,document_identity_verified:false}:name==='faber_account_personal'?{revision:1,code:'FAB-R-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',email:'test@example.invalid',identity:{revision:1,status:'declared',document_kind:'PASAPORTE',document_country:'EC',document_last4:'1234'},personal:Object.fromEntries(['first_names','last_names','birth_date','sex','gender','marital_status','phone','nationality','country','province','city','address','occupation','profession','emergency_name','emergency_relationship','emergency_phone'].map(k=>[k,k==='first_names'?'Paciente':k==='last_names'?'Prueba':k==='birth_date'?'1980-05-14':'']))}:null})});";
-            await page.route('**/clinical-access-20261214-v9.js',async route=>{
-              const response=await route.fetch();
-              const source=await response.text();
+            const mock = `
+              const createClient=()=>{
+                let personal=null,revision=0,answers=null;
+                const code='FAB-R-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+                const identity=()=>personal?{revision:1,status:'declared',document_kind:'PASAPORTE',document_country:'EC',document_last4:'1234'}:{revision:0};
+                const record=()=>({revision:personal?1:0,code:personal?code:null,email:'test@example.invalid',identity:identity(),personal});
+                return {auth:{signInWithPassword:async()=>({data:{}}),onAuthStateChange(){},stopAutoRefresh(){},signOut:async()=>({data:{}})},rpc:async(name,args)=>{
+                  if(name==='faber_session_status')return {data:{status:'active',role:'patient',registered:false,document_identity_verified:false}};
+                  if(name==='faber_account_personal')return {data:record()};
+                  if(name==='faber_account_personal_save'){personal=args.p_personal;return {data:record()}}
+                  if(name==='faber_account_anamnesis_test')return {data:personal?{status:'test',code,revision,answers}:{status:'personal_required'}};
+                  if(name==='faber_account_anamnesis_test_save'){answers=args.p_answers;revision++;return {data:revision}}
+                  return {data:null};
+                }};
+              };
+            `;
+            const {readFile}=await import('node:fs/promises');
+            await page.route('**/acceso-clinical.html*',async route=>route.fulfill({body:await readFile(process.env.GITHUB_WORKSPACE+'/acceso-clinical.html','utf8'),contentType:'text/html'}));
+            await page.route('**/clinical-access-20261214-v9.js*',async route=>{
+              const source=await readFile(process.env.GITHUB_WORKSPACE+'/clinical-access-20261214-v9.js','utf8');
               const replaced=source.replace(/import \{createClient\} from '[^']+';/,mock);
               assert.notEqual(replaced,source);
-              await route.fulfill({response,body:replaced,contentType:'application/javascript'});
+              await route.fulfill({body:replaced,contentType:'application/javascript'});
             });
             await page.goto('https://drafaberec.github.io/DraFaber-clinical-tools/acceso-clinical.html?v=9',{waitUntil:'domcontentloaded'});
             await page.locator('#email').fill('test@example.invalid');
             await page.locator('#pass').fill('SyntheticTest1234!');
             await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();
+            await page.getByText('Completa tu registro · Paso 1 de 3',{exact:true}).waitFor();
+            assert.equal(await page.locator('button.module:disabled').count(),4);
+            assert.equal(await page.getByRole('button',{name:'Continuar a Anamnesis',exact:true}).count(),0);
+            await page.locator('#personalIdentityKind').selectOption('PASAPORTE');
+            await page.locator('#personalIdentityDoc').fill('DEMO1234');
+            await page.locator('#personal_first_names').fill('Paciente');
+            await page.locator('#personal_last_names').fill('Prueba');
+            await page.locator('#personal_birth_date').fill('1980-05-14');
+            assert.equal(await page.locator('#personal_profession').count(),0);
+            await page.getByRole('checkbox').check();
+            await page.getByRole('button',{name:'Guardar datos personales y continuar',exact:true}).click();
+            await page.getByText('Completa tu registro · Paso 2 de 3',{exact:true}).waitFor();
+            assert.equal(await page.locator('button.module:disabled').count(),4);
+            await page.getByRole('button',{name:'Siguiente',exact:true}).click();
+            await page.getByText('Selecciona una respuesta para continuar.',{exact:true}).waitFor();
+            for(let i=0;i<10;i++){
+              await page.locator('.choices button').first().click();
+              await page.getByRole('button',{name:'Siguiente',exact:true}).click();
+            }
+            await page.getByRole('button',{name:'Siguiente',exact:true}).click();
+            await page.getByRole('button',{name:'Guardar Anamnesis',exact:true}).waitFor();
+            assert.equal(await page.locator('button.module:disabled').count(),4);
+            await page.getByRole('checkbox').check();
+            await page.getByRole('button',{name:'Guardar Anamnesis',exact:true}).click();
             await page.getByText('Mis evaluaciones',{exact:true}).waitFor();
+            assert.equal(await page.locator('button.module:disabled').count(),0);
+            console.log('Ordered onboarding and locked modules: PASS');
             for (const name of ['Lab','PhenoAge','BodyTrack','Longeva']) {
               await page.locator('button.module').filter({has:page.getByText(name,{exact:true})}).click();
               await page.getByRole('button',{name:'Abrir evaluación',exact:true}).click();
