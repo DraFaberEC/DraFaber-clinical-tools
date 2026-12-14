@@ -1,0 +1,361 @@
+
+import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm';
+import {createSessionBridge} from './lib/session-bridge-v1.js?v=signup4';
+import {createClinicalBridge} from './lib/clinical-bridge-v1.js';
+import {pilotContext,labInputs,formUrl} from './lib/form-context-pilot-v1.js';
+const client=createClient('https://dbwjwmbfhrxnnbvcpaum.supabase.co','sb_publishable_hVvh0EBzAgKvxs4wDespzA_6nCNcjrx',{auth:{persistSession:false,autoRefreshToken:true,detectSessionInUrl:false,flowType:'pkce'}});
+const session=createSessionBridge(client),clinical=createClinicalBridge(client);
+const root=document.getElementById('app');
+const links={Lab:'https://drafaberec.github.io/faber-lab/faber-lab-v12-integration.html',PhenoAge:'https://drafaberec.github.io/faber-bioage/faber-phenoage-v07-integration.html',BodyTrack:'https://drafaberec.github.io/faber-bodytrack/faber-bodytrack-v12-integration.html',Longeva:'./longeva.html'};
+const paths={user:'<circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>',users:'<circle cx="9" cy="7" r="3"/><path d="M2 20v-2a7 7 0 0 1 14 0v2M16 4a3 3 0 0 1 0 6m2 3a6 6 0 0 1 4 6"/>',history:'<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2h6v2M9 10h6m-6 4h6m-6 4h4"/>',lab:'<path d="M9 3h6m-5 0v7l-5 8a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-8V3M8 15h8"/>',dna:'<path d="M4 3c0 10 16 8 16 18M20 3C20 13 4 11 4 21M7 6h10M7 18h10M9 10h6M9 14h6"/>',activity:'<path d="M2 12h4l3-8 5 16 3-8h5"/>',heart:'<path d="M20.8 8.5c0 4.6-8.8 9.8-8.8 9.8S3.2 13.1 3.2 8.5a4.5 4.5 0 0 1 8.8-1 4.5 4.5 0 0 1 8.8 1Z"/><path d="M2 12h6l2-3 3 6 2-3h7"/>',calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-14 4h3m4 0h3m-10 4h3"/>',shield:'<path d="m12 3 8 3v6c0 5-4 8-8 10-4-2-8-5-8-10V6zM8 12l3 3 5-6"/>',pill:'<path d="M5 19a5 5 0 0 1 0-7l7-7a5 5 0 0 1 7 7l-7 7a5 5 0 0 1-7 0ZM9 8l7 7"/>',folder:'<path d="M3 5h7l2 3h9v12H3z"/>',plus:'<circle cx="9" cy="7" r="4"/><path d="M2 21v-2a7 7 0 0 1 14 0v2m4-12v8m-4-4h8"/>',settings:'<circle cx="12" cy="12" r="4"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4M5 5l3 3m8 8 3 3M5 19l3-3m8-8 3-3"/>',surgery:'<path d="m3 21 8-8m-1 1 3 3 8-12-2-2-12 8z"/>',document:'<path d="M5 3h9l5 5v13H5zM14 3v6h5M8 12h8m-8 4h8"/>',scan:'<path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6M7 12h10"/>',imaging:'<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M12 6v12M6 9l6 3 6-3M6 15l6 3 6-3M8 6l4 3 4-3"/>',cost:'<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8m-8 5h1m3 0h1m3 0h1m-9 4h1m3 0h1m3 0h1"/>',stethoscope:'<path d="M5 3v6a5 5 0 0 0 10 0V3M3 3h4m6 0h4M10 14v2a5 5 0 0 0 10 0v-2"/><circle cx="20" cy="12" r="2"/>',check:'<path d="m4 12 5 5L20 6"/>'};
+function el(tag,cls,txt){const n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n}
+function icon(k){const span=el('span','iconbox');span.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(paths[k]||paths.document)+'</svg>';return span}
+function button(t,fn,cls=''){const b=el('button',cls,t);b.type='button';b.addEventListener('click',fn);return b}
+function anchor(t,url,cls='entrylink'){const a=el('a',cls,t);a.href=url;a.rel='noopener noreferrer';return a}
+function panel(title,cls=''){const s=el('section','panel '+cls);if(title)s.append(el('h2','',title));return s}
+function draw(node){root.replaceChildren(node);window.scrollTo(0,0)}
+function nav(back,label='Volver'){const n=el('div','navline');n.append(button(label,back,'secondary'));return n}
+function text(s,t,c='muted'){s.append(el('p',c,t))}
+function tile(n,i,fn,sub){const b=button('',fn||(()=>{}),'module');b.append(icon(i),el('span','',n));if(sub)b.append(el('small','',sub));b.disabled=!fn;return b}
+function grid(items){const g=el('div','grid');for(const x of items)g.append(tile(...x));return g}
+
+let state=null,code=null,profile=null,selected=null,busy=false,epoch=0,draft=null,step=0;
+const $=id=>document.getElementById(id);
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+function ageAt(d,on=today()){if(!/^\d{4}-\d{2}-\d{2}$/.test(d||'')||d>on)return null;const b=new Date(d+'T00:00:00Z');if(!Number.isFinite(+b)||b.toISOString().slice(0,10)!==d)return null;const a=Number(on.slice(0,4))-Number(d.slice(0,4))-(on.slice(5)<d.slice(5)?1:0);return a>=0&&a<=120?a:null}
+let onboardingDocument=null;
+function clear(){onboardingDocument=null;epoch++;state=null;code=null;profile=null;selected=null;draft=null;step=0;root.replaceChildren()}
+function statusText(s){const n=$('portalStatus');if(n)n.textContent=s}
+function statusBox(s){const p=el('p','error');p.id='portalStatus';p.setAttribute('role','status');s.append(p)}
+function fields(s,items){const g=el('div','fields');for(const [id,label,type,max] of items){const wrap=el('div','field'),l=el('label','',label),n=el('input');n.type=type;n.id=id;n.autocomplete=type==='password'?'current-password':type==='email'?'username':'off';if(max)n.maxLength=max;l.htmlFor=id;wrap.append(l,n);g.append(wrap)}s.append(g)}
+function value(s,k,v){const n=el('div','labelval');n.append(el('small','',k),el('strong','',String(v??'No informado')));s.append(n)}
+async function rpc(name,args={}){const r=await client.rpc(name,args);if(r.error)throw Error('Operación no disponible o no autorizada.');return r.data}
+async function verified(){const s=await session.status();if(s.status!=='active'||!state||s.role!==state.role||(state.role==='patient'&&s.registered!==state.registered)){clear();login('Tu sesión ha caducado o cambió su autorización.');throw Error('Sesión no vigente.')}return s}
+async function work(fn){if(busy)return;busy=true;const before=epoch,buttons=Array.from(root.querySelectorAll('button')).filter(b=>!b.disabled);buttons.forEach(b=>b.disabled=true);statusText('Procesando…');try{await fn(before)}catch{if(epoch===before)statusText('No fue posible completar la operación. Comprueba la sesión y los permisos de prueba.')}finally{busy=false;buttons.forEach(b=>b.disabled=false)}}
+async function logout(){clear();try{await session.signOut();login('Sesión cerrada.')}catch{login('La pantalla se ha limpiado. No se pudo confirmar el cierre remoto; cierre el navegador.')} }
+function login(msg=''){const s=panel('Iniciar sesión','entry');text(s,'Accede o crea tu cuenta de paciente. El almacenamiento clínico permanece restringido a pruebas; no registres datos clínicos reales.');fields(s,[['email','Correo electrónico','email',254],['pass','Contraseña','password',0]]);s.append(button('Iniciar sesión',()=>work(async e=>{const mail=$('email').value,pass=$('pass').value;$('pass').value='';let st;try{st=await session.passwordLogin(mail,pass)}catch(err){if(e===epoch)statusText(err.message||'No se pudo ingresar.');return}if(e!==epoch)return;if(st.status==='confirmation_pending'){registrationPending(mail);return}await route(st,e)}),'block'));
+s.append(button('Ingresar con código por correo',()=>work(async e=>{const mail=$('email').value;await session.requestOtp(mail,true);if(e!==epoch)return;otp(mail)}),'block secondary'),button('Crear mi cuenta',registrationInfo,'block secondary'),button('No recibí la confirmación',()=>{const mail=$('email').value.trim();if(!mail||!$('email').checkValidity())return statusText('Escribe el correo que utilizaste al registrarte.');registrationPending(mail)},'block secondary'));statusBox(s);draw(s);statusText(msg)}
+function registrationInfo(){
+ if(state?.role==='doctor'){reviewIdentity();return}
+ const s=panel('Crear mi cuenta','entry');s.append(nav(()=>login()));
+ text(s,'Crea tu cuenta de paciente con un correo al que tengas acceso. Confirma el correo antes de ingresar. La cuenta de acceso es real; por ahora el expediente clínico permanece restringido a pruebas y no debes introducir datos de salud reales.');
+ fields(s,[['regEmail','Correo electrónico','email',254],['regPassword','Crear contraseña (mínimo 12 caracteres)','password',72],['regConfirm','Confirmar contraseña','password',72]]);
+ for(const id of ['regPassword','regConfirm']){const n=s.querySelector('#'+id);n.autocomplete='new-password';n.minLength=12}
+ const l=el('label','check'),check=el('input');check.type='checkbox';l.append(check,el('span','','Confirmo que controlo este correo y deseo crear una cuenta de paciente. Entiendo que el almacenamiento clínico aún está restringido a pruebas.'));s.append(l);
+ s.append(button('Crear cuenta',()=>work(async e=>{
+ const mail=$('regEmail').value.trim(),password=$('regPassword').value,confirmation=$('regConfirm').value;
+ if(!mail||!$('regEmail').checkValidity())return statusText('Escribe un correo válido.');
+ if(password.length<12||new TextEncoder().encode(password).length>72)return statusText('Usa entre 12 y 72 caracteres, sin superar 72 bytes.');
+ if(password!==confirmation)return statusText('Las contraseñas no coinciden.');
+ if(!check.checked)return statusText('Confirma que deseas crear la cuenta.');
+ $('regPassword').value='';$('regConfirm').value='';
+ try{await session.registerPatient(mail,password,confirmation,true)}catch(err){if(e===epoch&&root.contains(s))statusText(err.message||'No se pudo completar el registro.');return}
+ if(e===epoch&&root.contains(s))registrationPending(mail);
+ }),'block'));statusBox(s);draw(s)
+}
+function registrationPending(mail){
+ const s=panel('Confirma tu correo','entry');
+ text(s,'Si la solicitud fue aceptada y el servicio de correo está configurado, recibirás un mensaje para verificar tu dirección. Revisa también correo no deseado. Si ya tienes una cuenta, inicia sesión con tu contraseña.');
+ value(s,'Correo',mail);
+ text(s,'Abre el enlace de confirmación del correo y regresa a Clinical para iniciar sesión. Si recibes un código numérico, puedes usarlo aquí.');
+ fields(s,[['regOtp','Código de confirmación (si lo recibiste)','text',10]]);
+ s.append(button('Verificar código',()=>work(async e=>{const t=$('regOtp').value.trim();$('regOtp').value='';if(!/^\d{6,10}$/.test(t))return statusText('Introduce el código recibido.');const st=await session.verifyOtp(mail,t);if(e===epoch)await route(st,e)}),'block'),
+ button('Ya confirmé mi correo · Iniciar sesión',()=>{login();$('email').value=mail},'block secondary'),
+ button('Reenviar correo de confirmación',()=>work(async e=>{try{await session.resendRegistration(mail);if(e===epoch)statusText('Solicitud de reenvío recibida. Comprueba tu bandeja de entrada.')}catch(err){if(e===epoch)statusText(err.message||'No se pudo reenviar el correo.')}}),'block secondary'),
+ button('Volver al registro',registrationInfo,'block secondary'));statusBox(s);draw(s)
+}
+function otp(mail){const s=panel('Código de acceso','entry');s.append(nav(()=>login()));text(s,'Si la cuenta autorizada existe, el servidor enviará un código al correo.');fields(s,[['otp','Código recibido','text',10]]);s.append(button('Confirmar código',()=>work(async e=>{const v=$('otp').value.trim();$('otp').value='';const st=await session.verifyOtp(mail,v);if(e===epoch)await route(st,e)}),'block'));statusBox(s);draw(s)}
+async function route(st,e){if(e!==epoch)return;if(st.status!=='active'){clear();login('No se confirmó una sesión activa.');return}state=st;if(st.role==='mfa_required'){await mfa(e);return}if(st.role==='patient'){if(!st.registered||!st.documentIdentityVerified){await provisionalHome(e);return}code=await clinical.myCode();if(e!==epoch)return;if(!code){clear();login('Identidad no confirmada.');return}await loadProfile(null,e);if(e===epoch)home()}else if(st.role==='doctor'){home()}else{clear();login('Acceso no autorizado.')}}
+async function mfa(e){const list=await session.factors();if(e!==epoch)return;const s=panel('Verificación profesional','entry');text(s,'El segundo factor es obligatorio para el panel médico.');const select=el('select');select.id='factor';select.setAttribute('aria-label','Autenticador');for(const f of list){const o=el('option','',f.label);o.value=f.id;select.append(o)}s.append(select);fields(s,[['mfacode','Código de seis dígitos','text',6]]);const b=button('Verificar',()=>work(async ep=>{const v=$('mfacode').value.trim();$('mfacode').value='';const st=await session.verifyMfa($('factor').value,v);if(ep===epoch)await route(st,ep)}),'block');b.disabled=!list.length;s.append(b,button('Cerrar sesión',logout,'block secondary'));if(!list.length)text(s,'No consta un autenticador verificado. Solicite la configuración del acceso profesional.');statusBox(s);draw(s)}
+function syntheticDocument(v){const d=String(v||'').trim().toUpperCase();if(!/^DEMO[A-Z0-9]{1,16}$/.test(d))throw Error('Documento ficticio inválido.');return d}
+function requestId(v){const id=String(v||'').trim();if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id))throw Error('Solicitud inválida.');return id}
+// Account creation is independent of clinical identity approval. An unverified account can
+// use its own portal; no clinical access or patient code is issued from a self-declared ID.
+function validateDocument(raw,kind,country){
+ const d=String(raw||'').trim().toUpperCase().replace(/[\s-]/g,'');
+ const c=String(country||'').trim().toUpperCase();
+ if(kind==='CEDULA'){
+  if(c!=='EC'||!/^\d{10}$/.test(d))return {error:'La cédula ecuatoriana debe tener 10 dígitos.'};
+  const province=Number(d.slice(0,2)),third=Number(d[2]);
+  if((province<1||province>24)&&province!==30||third>5)return {error:'Revisa el número de cédula: su estructura no es válida.'};
+  let sum=0;for(let i=0;i<9;i++){const n=Number(d[i])*(i%2===0?2:1);sum+=n>9?n-9:n}
+  if((10-sum%10)%10!==Number(d[9]))return {error:'El dígito verificador de la cédula no coincide. Revisa los 10 números de tu documento.'};
+  return {doc:d,kind,country:c};
+ }
+ if(kind==='PASAPORTE'){
+  if(!/^[A-Z0-9]{4,20}$/.test(d)||!/^[A-Z]{2}$/.test(c))return {error:'Revisa el número de pasaporte y el código del país emisor (dos letras).'};
+  return {doc:d,kind,country:c};
+ }
+ return {error:'Selecciona un documento válido.'}
+}
+function documentFields(s,prefix){
+ const g=el('div','fields'),w=el('div','field'),l=el('label','','Tipo de documento'),n=el('select');n.id=prefix+'Kind';l.htmlFor=n.id;
+ for(const [v,label] of [['CEDULA','Cédula ecuatoriana'],['PASAPORTE','Pasaporte']]){const o=el('option','',label);o.value=v;n.append(o)}w.append(l,n);
+ const wc=el('div','field'),lc=el('label','','País emisor (EC para Ecuador)'),country=el('input');country.type='text';country.id=prefix+'Country';country.maxLength=2;country.value='EC';lc.htmlFor=country.id;wc.append(lc,country);
+ const wd=el('div','field'),ld=el('label','','Número de documento'),doc=el('input');doc.type='text';doc.id=prefix+'Doc';doc.autocomplete='off';ld.htmlFor=doc.id;wd.append(ld,doc);
+ const update=()=>{const ced=n.value==='CEDULA';wc.hidden=ced;if(ced)country.value='EC';doc.inputMode=ced?'numeric':'text';doc.maxLength=ced?10:20;doc.placeholder=ced?'10 dígitos':'Número de pasaporte';ld.textContent=ced?'Número de cédula':'Número de pasaporte'};
+ n.addEventListener('change',update);g.append(w,wc,wd);s.append(g);n.value='CEDULA';update();
+ return {read:()=>validateDocument(doc.value,n.value,country.value),clear:()=>{doc.value=''}};
+}
+function declaredIdentity(data){
+ if(!data||!Number.isInteger(data.revision)||data.revision<0)throw Error('Identificación no disponible');
+ if(data.revision===0)return null;
+ if(data.status!=='declared'||!['CEDULA','PASAPORTE'].includes(data.document_kind)||!/^[A-Z]{2}$/.test(data.document_country)||!/^[A-Z0-9]{4}$/.test(data.document_last4))throw Error('Identificación no disponible');
+ return data;
+}
+function identitySummary(s,data){
+ if(!data){text(s,'Todavía no has registrado tu documento.');return}
+ value(s,'Documento registrado',(data.document_kind==='CEDULA'?'Cédula':'Pasaporte')+' · ••••••'+data.document_last4);
+ value(s,'País emisor',data.document_country);
+ text(s,'Datos declarados por el titular o personal autorizado. No equivalen a una verificación de identidad.');
+}
+const demographicFields=[
+ ['first_names','Nombres','text',150],['last_names','Apellidos','text',150],['birth_date','Fecha de nacimiento','date',10],
+ ['sex','Sexo biológico',[['unknown','No informado'],['f','Femenino'],['m','Masculino'],['other','Otro / intersexual']],150],
+ ['gender','Género (opcional)','text',150],
+ ['marital_status','Estado civil',[['unknown','No informado'],['single','Soltero/a'],['married','Casado/a'],['union','Unión de hecho'],['divorced','Divorciado/a'],['widowed','Viudo/a'],['separated','Separado/a'],['other','Otro']],150],
+ ['phone','Teléfono','tel',30],['nationality','Nacionalidad','text',150],['country','País de residencia','text',150],['province','Provincia','text',150],['city','Ciudad o cantón','text',150],['address','Dirección domiciliaria','text',250],['occupation','Ocupación','text',150],['profession','Profesión','text',150],['emergency_name','Contacto de emergencia (opcional)','text',150],['emergency_relationship','Parentesco / relación','text',150],['emergency_phone','Teléfono de emergencia','tel',30]
+];
+function personalRecord(data){
+ if(!data||!Number.isInteger(data.revision)||data.revision<0||typeof data.email!=='string'||!data.identity||!Number.isInteger(data.identity.revision))throw Error('Ficha no disponible');
+ if(data.code!==null&&!/^FAB-[A-Z0-9-]+$/.test(data.code))throw Error('Código no válido');
+ if(data.revision>0&&(!data.personal||!data.code||demographicFields.some(([k])=>typeof data.personal[k]!=='string')))throw Error('Ficha incompleta');
+ return data;
+}
+function showPersonalSummary(s,data){
+ value(s,'Código único',data.code||'Se asigna al guardar por primera vez');
+ value(s,'Correo de la cuenta',data.email);
+ identitySummary(s,declaredIdentity(data.identity));
+ if(!data.personal){text(s,'Completa los datos personales para finalizar tu registro.');return}
+ for(const [k,label,kind] of demographicFields){
+  const v=data.personal[k];value(s,label,Array.isArray(kind)?kind.find(x=>x[0]===v)?.[1]||'No informado':v||'No informado');
+  if(k==='birth_date')value(s,'Edad calculada',ageAt(v));
+ }
+ value(s,'Versión de la ficha',data.revision);
+}
+async function provisionalHome(enterEpoch=epoch){
+ if(state?.role!=='patient'||state.documentIdentityVerified)return home();
+ const s=panel('Mi portal','entry');const hero=el('div','hero'),c=el('div');hero.append(icon('user'));c.append(el('h2','','Cuenta activa'),el('p','muted','Tu correo está confirmado.'));hero.append(c);s.append(hero);
+ const info=el('div','record');text(info,'Consultando tus datos…');s.append(info);
+ s.append(grid([['Datos personales','user',()=>personalSetup(epoch),'Identificación y código único'],['Anamnesis','history',clinicalQuestionnaire,'Antecedentes clínicos']]));
+ s.append(button('Cerrar sesión',logout,'block secondary'));statusBox(s);draw(s);
+ try{const d=personalRecord(await rpc('faber_account_personal',{p_code:null}));if(enterEpoch!==epoch||!root.contains(s))return;info.replaceChildren();if(d.personal){value(info,'Paciente',d.personal.first_names+' '+d.personal.last_names);value(info,'Código único',d.code);text(info,'Puedes actualizar tus datos sin cambiar el código.')}else{text(info,'Completa Datos personales. Tu código único se asignará automáticamente al guardar.')}}catch{if(enterEpoch===epoch&&root.contains(s)){info.replaceChildren();text(info,'No se pudieron consultar tus datos. Tu cuenta sigue activa.');}}
+}
+async function personalSetup(enterEpoch=epoch,patientCode=null){
+ const doctor=state?.role==='doctor';
+ if(doctor?(!patientCode||patientCode!==selected):state?.role!=='patient'||patientCode!==null)return home();
+ const back=doctor?medicalChartScreen:home;
+ const s=panel('Datos personales','wizard');s.append(nav(back));const current=el('div','record');text(current,'Consultando datos…');s.append(current);statusBox(s);draw(s);
+ try{
+  await verified();let data=personalRecord(await rpc('faber_account_personal',{p_code:patientCode}));if(enterEpoch!==epoch||!root.contains(s)||(doctor&&selected!==patientCode))return;
+  const summary=()=>{current.replaceChildren();showPersonalSummary(current,data)};summary();
+  const editor=el('div');editor.hidden=!!data.personal;
+  const addHeading=t=>editor.append(el('h3','sectiontitle',t));
+  const controls={};let docEditor=el('div'),f;
+  addHeading('Identificación');
+  const docInfo=el('div','record');identitySummary(docInfo,declaredIdentity(data.identity));editor.append(docInfo);
+  docEditor.hidden=data.identity.revision>0;f=documentFields(docEditor,'personalIdentity');
+  const editDoc=button('Editar documento',()=>{docEditor.hidden=false;editDoc.hidden=true},'block secondary');editDoc.hidden=data.identity.revision===0;editor.append(editDoc,docEditor);
+  for(const [i,[k,label,kind,max]] of demographicFields.entries()){
+   if(i===0)addHeading('Información personal');if(k==='phone')addHeading('Contacto y domicilio');if(k==='occupation')addHeading('Información laboral');if(k==='emergency_name')addHeading('Contacto de emergencia');
+   const row=el('div','field'),l=el('label','',label),n=el(Array.isArray(kind)?'select':'input');n.id='personal_'+k;l.htmlFor=n.id;
+   if(Array.isArray(kind)){for(const [v,name] of kind){const o=el('option','',name);o.value=v;n.append(o)}}else{n.type=kind;n.maxLength=max;n.autocomplete='off';if(kind==='date')n.max=today()}
+   n.value=data.personal?.[k]??(Array.isArray(kind)?'unknown':k==='country'?'Ecuador':'');row.append(l,n);editor.append(row);controls[k]=n;
+   if(k==='birth_date'){const age=el('p','muted');const calc=()=>{const a=ageAt(n.value);age.textContent=a===null?'Edad calculada automáticamente':'Edad: '+a+' años'};n.addEventListener('input',calc);calc();editor.append(age)}
+  }
+  const check=el('input');check.type='checkbox';const l=el('label','check');l.append(check,el('span','','Confirmo que los datos son correctos y deseo guardarlos en mi cuenta.'));editor.append(l);
+  const edit=button('Editar datos personales',()=>{editor.hidden=false;edit.hidden=true;current.hidden=true;statusText('Puedes corregir tus datos sin cambiar tu código único.')},'block secondary');edit.hidden=!data.personal;
+  const save=button('Guardar datos personales',()=>work(async e=>{
+   await verified();if(doctor&&selected!==patientCode)return;
+   const personal=Object.fromEntries(demographicFields.map(([k])=>[k,controls[k].value.trim()]));
+   if(personal.first_names.length<2||personal.last_names.length<2||ageAt(personal.birth_date)===null)return statusText('Revisa los nombres, apellidos y fecha de nacimiento.');
+   let d={doc:null,kind:null,country:null};if(!docEditor.hidden){d=f.read();if(d.error)return statusText(d.error)}
+   if(!check.checked)return statusText('Confirma los datos antes de guardar.');
+   let saved;try{saved=personalRecord(await rpc('faber_account_personal_save',{p_expected_revision:data.revision,p_identity_revision:data.identity.revision,p_personal:personal,p_doc:d.doc,p_kind:d.kind,p_country:d.country,p_confirm:true,p_code:patientCode}))}catch{if(e===epoch&&root.contains(s))statusText('No se pudieron guardar los datos. Verifica el documento o vuelve a abrir la ficha si hubo cambios.');return}
+   if(e!==epoch||!root.contains(s)||(doctor&&selected!==patientCode))return;
+   data=saved;f.clear();check.checked=false;docEditor.hidden=true;editDoc.hidden=false;docInfo.replaceChildren();identitySummary(docInfo,declaredIdentity(data.identity));editor.hidden=true;current.hidden=false;edit.hidden=false;summary();statusText('Datos guardados. Tu código único permanece asociado a esta cuenta.');
+  }),'block');
+  editor.append(save);s.append(edit,editor,button(doctor?'Volver al expediente':'Continuar a Anamnesis',doctor?back:clinicalQuestionnaire,'block secondary'));
+  if(data.identity.revision>0){const kind=$('personalIdentityKind'),country=$('personalIdentityCountry');kind.value=data.identity.document_kind;kind.dispatchEvent(new Event('change'));country.value=data.identity.document_country}
+ }catch{if(enterEpoch===epoch&&root.contains(s)){current.replaceChildren();text(current,'No se pudieron consultar los datos personales.');statusText('Comprueba la sesión y vuelve a intentarlo.');}}
+}
+function identitySetup(e=epoch,patientCode=null){return personalSetup(e,patientCode)}
+// The clinical-only questionnaire is independent of demographics. Permanent health-data
+// storage remains closed until end-to-end authorization and isolation have been validated.
+function clinicalQuestionnaire(){
+ if(state?.role!=='patient')return home();
+ const questions=steps.filter(x=>['personal','family','surgery','allergy','medication','reproductive','smoking','alcohol','activity','sleep','extra'].includes(x[0]));
+ const data=empty().anamnesis;let i=0;
+ function render(){
+  const s=panel('ANAMNESIS','wizard');s.append(nav(home,'Volver'));text(s,'Cuestionario clínico separado de Datos personales. Por ahora, utiliza únicamente respuestas ficticias: no se guardarán en el expediente.');
+  const p=el('div','progressline');p.append(el('span','','Pregunta '+Math.min(i+1,questions.length)+' de '+questions.length),el('span','',Math.round(Math.min(i+1,questions.length)/questions.length*100)+' %'));const meter=el('progress');meter.max=questions.length;meter.value=Math.min(i+1,questions.length);s.append(p,meter);
+  if(i===questions.length){s.append(el('h2','','Revisión de antecedentes'));for(const [k,label,q,kind,ico,detail] of questions){const v=data[k];value(s,label,detail?(kind.find(x=>x[0]===v.status)?.[1]||'No informado')+(v.detail?' · '+v.detail:''):Array.isArray(kind)?kind.find(x=>x[0]===v)?.[1]||'No informado':v||'No informado')}s.append(button('Editar respuestas',()=>{i=0;render()},'block secondary'),button('Finalizar revisión sin guardar',home,'block'));draw(s);return}
+  const [k,label,q,kind,ico,detail]=questions[i],h=el('div','stephead');h.append(icon(ico),el('h2','',label));s.append(h,el('h3','',q));
+  if(Array.isArray(kind)){const choices=el('div','choices'),d=el('textarea');if(detail){d.maxLength=2000;d.placeholder=detail;d.value=data[k].detail;d.hidden=data[k].status!=='yes';d.addEventListener('input',()=>{data[k].detail=d.value})}for(const [v,label] of kind){const b=button(label,()=>{if(detail){data[k]={status:v,detail:v==='yes'?d.value:''};d.hidden=v!=='yes';if(v!=='yes')d.value=''}else data[k]=v;for(const x of choices.children)x.setAttribute('aria-pressed',String(x.dataset.value===v))});b.dataset.value=v;b.setAttribute('aria-pressed',String((detail?data[k].status:data[k])===v));choices.append(b)}s.append(choices);if(detail)s.append(d)}
+  else{const n=el('textarea');n.maxLength=2000;n.value=data[k];n.addEventListener('input',()=>{data[k]=n.value});s.append(n)}
+  const a=el('div','actions'),prev=button('Anterior',()=>{i--;render()},'secondary');prev.disabled=i===0;a.append(prev,button('Siguiente',()=>{i++;render()}));s.append(a);draw(s)
+ }
+ render();
+}
+function reviewIdentity(){
+ if(state?.role!=='doctor')return login();
+ const s=panel('Nuevos registros · Verificación');s.append(nav(home));text(s,'Revisión de identidad clínica. Solo el verificador autorizado, con MFA y comprobación presencial del documento y del control de la cuenta, puede vincular el expediente. No es necesaria para crear ni abrir una cuenta.');
+ fields(s,[['reviewId','Número de solicitud','text',36]]);
+ const result=el('div','record');result.hidden=true;let reviewed=null;
+ const clearReview=()=>{reviewed=null;result.replaceChildren();result.hidden=true};
+ s.append(button('Consultar solicitud',()=>work(async e=>{
+  clearReview();await verified();const id=requestId($('reviewId').value);
+  const data=await rpc('faber_identity_review_preview',{p_request:id});if(e!==epoch||!root.contains(s))return;
+  if(!data||data.request_id!==id||typeof data.account_email!=='string'||!Number.isFinite(Date.parse(data.expires_at))||Date.parse(data.expires_at)<=Date.now())throw Error('Solicitud no disponible.');
+  reviewed=id;result.hidden=false;value(result,'Correo de la cuenta solicitante',data.account_email);value(result,'Caducidad',new Date(data.expires_at).toLocaleString('es-EC'));
+  const identity=documentFields(result,'reviewIdentity');fields(result,[['reviewMail','Correo comprobado presencialmente','email',254]]);
+  const label=el('label','check'),check=el('input');check.type='checkbox';label.append(check,el('span','','He comprobado el documento presentado y el control de la cuenta de forma presencial.'));result.append(label);
+  result.append(button('Verificar identidad clínica',()=>work(async ep=>{
+   await verified();if(!reviewed||reviewed!==requestId($('reviewId').value)||!check.checked)return statusText('Revisa la solicitud y confirma expresamente.');
+   const d=identity.read();if(d.error)return statusText(d.error);const mail=$('reviewMail').value.trim();if(mail.toLowerCase()!==data.account_email.trim().toLowerCase())return statusText('El correo comprobado no coincide.');
+   const ok=await rpc('faber_identity_approve',{p_request:reviewed,p_doc:d.doc,p_kind:d.kind,p_country:d.country,p_account_email:mail,p_confirm:true});
+   if(ep!==epoch||!root.contains(s))return;if(ok!==true)throw Error('No se aprobó.');clearReview();$('reviewId').value='';statusText('Identidad aprobada. El servidor asignó el código único. El paciente puede consultar su estado en Clinical.');
+  }),'block'));
+  statusText('Solicitud disponible para revisión.');
+ }),'block'),result);statusBox(s);draw(s);$('reviewId').addEventListener('input',clearReview)
+}
+async function loadProfile(patientCode,e){profile=null;try{const p=await rpc('faber_portal_profile',{p_code:patientCode});if(e!==epoch)return;if(p&&typeof p.code==='string'){profile=p;}}catch{/* profile API remains closed until validation */}}
+function openAnamnesis(){return work(async e=>{await verified();await loadProfile(null,e);if(e!==epoch)return;if(profile){startWizard();return}const s=panel('Anamnesis','wizard');s.append(nav(home));text(s,'La ficha central todavía no está habilitada para esta cuenta. El registro de datos reales permanece cerrado. Puedes revisar el cuestionario con datos ficticios.');s.append(anchor('Ver cuestionario de prueba','./anamnesis-preview.html','btn block secondary'));draw(s)})}
+function subject(){return state?.role==='patient'?null:selected}
+function canRead(){return state?.role==='patient'?!!code:!!selected}
+const moduleItems=[['Lab','lab'],['PhenoAge','dna'],['BodyTrack','activity'],['Longeva','heart']];
+function home(){if(!state||!['doctor','patient'].includes(state.role))return login();if(state.role==='patient'&&!state.documentIdentityVerified)return provisionalHome(epoch);const doctor=state.role==='doctor',host=el('div'),head=panel(''),hero=el('div','hero'),c=el('div');hero.append(icon(doctor?'stethoscope':'user'));c.append(el('h2','',doctor?'Panel médico':'Mi portal'),el('p','muted',doctor?'Acceso profesional verificado':'Cuenta autenticada'));if(!doctor)c.append(el('p','code',code||''));hero.append(c,button('Cerrar sesión',logout,'secondary'));head.append(hero);host.append(head);
+const dash=el('div','dashboard'),side=panel(doctor?'Paciente seleccionado':'Mi perfil'),main=el('div');
+if(doctor){if(selected){value(side,'Código del paciente',selected);if(profile?.profile)value(side,'Nombre',profile.profile.name);side.append(button('Cambiar paciente',selectPatient,'block secondary'))}else{ text(side,'Selecciona un paciente autorizado.');side.append(button('Buscar paciente por código',selectPatient,'block'))}}
+else{if(profile?.profile){value(side,'Nombre',profile.profile.name);value(side,'Edad actual',ageAt(profile.profile.birth_date));value(side,'Historia clínica',profile.profile.document_number)}else text(side,profile?'Completa el registro inicial en Anamnesis.':'La ficha central todavía no está habilitada para esta cuenta.');side.append(button('Completar / actualizar datos personales',()=>personalSetup(epoch),'block secondary'))}
+if(doctor){main.append(el('h2','sectiontitle','Gestión clínica'),grid([['Pacientes','users',selectPatient],['Historia clínica','history',medicalChart],['Imagenología','imaging',imaging],['Ecografía','scan',null,'Pendiente'],['Nuevos registros','plus',reviewIdentity],['Control de accesos','shield',access],['Agenda','calendar',null,'Pendiente'],['Tratamientos','pill',null,'Pendiente'],['Recetas','document',null,'Pendiente'],['Certificados','document',null,'Pendiente'],['Consentimientos','check',null,'Pendiente'],['Interconsultas','folder',null,'Pendiente'],['Protocolos','history',null,'Pendiente'],['Administración','settings',null,'Pendiente'],['Costos','cost',null,'Pendiente']]))}else{main.append(el('h2','sectiontitle','Mi salud'),grid([['Datos personales','user',()=>personalSetup(epoch)],['Anamnesis','history',clinicalQuestionnaire],['Mi perfil','user',()=>personalSetup(epoch)],['Mis autorizaciones','shield',patientCare],['Mis tratamientos','pill',null,'Pendiente'],['Mis documentos','folder',null,'Pendiente'],['Mis citas','calendar',null,'Pendiente'],['Mis indicaciones','document',null,'Pendiente']]))}
+main.append(el('h2','sectiontitle','Evaluaciones'),grid(moduleItems.map(([n,i])=>[n,i,()=>openModule(n)])));dash.append(side,main);host.append(dash);statusBox(host);draw(host)}
+function selectPatient(){
+ if(state?.role!=='doctor')return home();
+ const s=panel('Pacientes');s.append(nav(home));text(s,'Busca pacientes con autorización activa por nombre, documento o código permanente. El directorio ampliado permanece restringido al piloto.');
+ fields(s,[['patientQuery','Nombre, documento o código','text',150]]);
+ const results=el('div','list');const clearResults=()=>results.replaceChildren();
+ s.append(button('Buscar',()=>work(async e=>{
+  clearResults();await verified();const q=$('patientQuery').value.trim();if(q.length<3)return statusText('Escribe al menos tres caracteres.');
+  let rows;try{rows=await rpc('faber_portal_patient_search',{p_query:q})}catch{if(e===epoch)statusText('Directorio aún no habilitado. Puedes seleccionar directamente por código.');return}
+  if(e!==epoch||!root.contains(s))return;
+  if(!Array.isArray(rows))throw Error('Resultado inválido');
+  if(!rows.length)text(results,'No hay coincidencias autorizadas.');
+  for(const row of rows){if(!row||typeof row.code!=='string')continue;const item=el('div','record');value(item,'Paciente',row.name||'Identidad aprobada; ficha pendiente');value(item,'Código',row.code);if(row.birth_date)value(item,'Edad',ageAt(row.birth_date));item.append(button('Abrir expediente',()=>choosePatient(row.code),'block secondary'));results.append(item)}
+  statusText(rows.length?'Coincidencias autorizadas: '+rows.length:'Sin coincidencias.');
+ }),'block'),results,button('Seleccionar por código exacto',()=>choosePatient($('patientQuery').value),'block secondary'));statusBox(s);draw(s);$('patientQuery').addEventListener('input',clearResults)
+}
+function choosePatient(input){return work(async e=>{await verified();if(state?.role!=='doctor')return;const c=String(input||'').trim().toUpperCase();if(!/^FAB-[A-Z0-9-]+$/.test(c)||c.length>120)return statusText('Introduce un código Faber válido.');await clinical.timeline(c);if(e!==epoch)return;selected=c;await loadProfile(c,e);if(e===epoch)medicalChartScreen()})}
+function showProfileSection(parent,title,items){
+ const sec=el('section','record');sec.append(el('h3','',title));const g=el('div','fields');for(const [label,v] of items)value(g,label,v==null||v===''?'No informado':v);sec.append(g);parent.append(sec);
+}
+function describeChoice(key,v){const item=steps.find(x=>x[0]===key);return Array.isArray(item?.[3])?(item[3].find(x=>x[0]===v)?.[1]||'No informado'):(v||'No informado')}
+function profileSections(parent,p,patientCode){
+ const a=p.anamnesis||{};
+ showProfileSection(parent,'Identificación',[['Nombre completo',p.name],['Código único',patientCode],['Documento / historia clínica',p.document_number],['Tipo de documento',p.document_kind],['País emisor',p.document_country],['Fecha de nacimiento',p.birth_date],['Edad actual',ageAt(p.birth_date)],['Perfil fisiológico',describeChoice('physiological_profile',p.physiological_profile)]]);
+ showProfileSection(parent,'Datos personales y contacto',personalFields.filter(([k])=>!k.startsWith('emergency_')).map(([k,l])=>[l,describeChoice(k,a[k])]));
+ showProfileSection(parent,'Contacto de emergencia',personalFields.filter(([k])=>k.startsWith('emergency_')).map(([k,l])=>[l,a[k]]));
+ const sec=el('section','record');sec.append(el('h3','','Antecedentes referidos por el paciente'));
+ for(const [k,label] of [['personal','Patológicos personales'],['family','Familiares'],['surgery','Quirúrgicos'],['allergy','Alergias y reacciones'],['medication','Medicamentos y suplementos'],['reproductive','Reproductivos / ginecoobstétricos']]){
+  const answer=a[k],line=el('div','labelval');line.append(el('small','',label),el('strong','',describeChoice(k,answer?.status)));if(answer?.status==='yes'&&answer.detail)line.append(el('p','',answer.detail));sec.append(line)
+ }parent.append(sec);
+ showProfileSection(parent,'Hábitos y observaciones',[['Tabaco',describeChoice('smoking',a.smoking)],['Alcohol',describeChoice('alcohol',a.alcohol)],['Actividad física',describeChoice('activity',a.activity)],['Descanso',describeChoice('sleep',a.sleep)],['Observaciones',a.extra]]);
+ text(parent,'Fuente: información referida por el paciente. No equivale a antecedentes confirmados por la médica. Versión '+(p.revision??'—')+' · '+(p.recorded_at&&Number.isFinite(Date.parse(p.recorded_at))?new Date(p.recorded_at).toLocaleString('es-EC'):'Sin fecha registrada'));
+}
+function myProfile(){return work(async e=>{await verified();if(state?.role!=='patient')return;await loadProfile(null,e);if(e!==epoch)return;const s=panel('Mi perfil');s.append(nav(home));if(profile?.profile){profileSections(s,profile.profile,profile.code);s.append(button('Actualizar Anamnesis',openAnamnesis,'block'),button('Ver versiones de mi ficha',()=>profileHistory(null),'block secondary'))}else{text(s,'Ficha pendiente o aún no habilitada para esta cuenta.');s.append(button('Completar Anamnesis',openAnamnesis,'block'))}statusBox(s);draw(s)})}
+function medicalChart(){if(state?.role!=='doctor')return home();if(!selected)return selectPatient();return work(async e=>{await verified();const c=selected;await clinical.timeline(c);if(e!==epoch||selected!==c)return;await loadProfile(c,e);if(e===epoch&&selected===c)medicalChartScreen()})}
+function medicalChartScreen(){
+ if(state?.role!=='doctor'||!selected)return home();const s=panel('Historia clínica');s.append(nav(home));value(s,'Código único',selected);s.append(button('Cambiar paciente',selectPatient,'block secondary'),button('Editar datos personales',()=>personalSetup(epoch,selected),'block secondary'));
+ if(profile?.code===selected&&profile.profile){value(s,'Paciente',profile.profile.name);s.append(button('Consultar Anamnesis',medicalAnamnesis,'block'),button('Historial de versiones de Anamnesis',()=>profileHistory(selected),'block secondary'))}else{text(s,'Anamnesis pendiente o aún no habilitada para este expediente.');s.append(button('Consultar Anamnesis',medicalAnamnesis,'block secondary'))}
+ s.append(el('h3','sectiontitle','Evaluaciones'),grid(moduleItems.map(([n,i])=>[n,i,()=>openModule(n)])),button('Ver cronología de evaluaciones',()=>openModule('Historia clínica'),'block secondary'));text(s,'Ficha inicial y evaluaciones. El registro de nuevas consultas y evolución médica no está desarrollado todavía.');statusBox(s);draw(s);
+}
+function medicalAnamnesis(){return work(async e=>{if(state?.role!=='doctor'||!selected)return;await verified();const c=selected;await loadProfile(c,e);if(e!==epoch||selected!==c)return;const s=panel('Anamnesis · Vista médica');s.append(nav(medicalChartScreen));if(profile?.code===c&&profile.profile){profileSections(s,profile.profile,c);s.append(button('Ver versiones anteriores',()=>profileHistory(c),'block secondary'))}else{text(s,'Ficha no disponible para este expediente. El registro persistente permanece sujeto a autorización y validación.')}statusBox(s);draw(s)})}
+function profileHistory(c,before=null){return work(async e=>{
+ await verified();if(state?.role==='doctor'&&(!c||selected!==c)||state?.role==='patient'&&c!==null)return;
+ const expected=state.role==='patient'?code:selected;
+ const rows=await rpc('faber_portal_profile_history',{p_code:c,p_before_revision:before});
+ if(e!==epoch||expected!==(state.role==='patient'?code:selected))return;
+ if(!Array.isArray(rows))throw Error('Historial no disponible');
+ const s=panel('Historial de Anamnesis');s.append(nav(state.role==='doctor'?medicalChartScreen:myProfile));text(s,'Versiones de la ficha referida. Las correcciones no sustituyen retrospectivamente los registros previos.');
+ if(!rows.length)text(s,'No hay versiones adicionales.');
+ for(const row of rows){if(!row||!Number.isInteger(row.revision)||row.revision<1)continue;const d=el('details','record'),label=el('summary','','Versión '+row.revision+' · '+(row.recorded_at&&Number.isFinite(Date.parse(row.recorded_at))?new Date(row.recorded_at).toLocaleString('es-EC'):'Fecha no informada'));d.append(label);profileSections(d,row,expected);s.append(d)}
+ if(rows.length===10&&Number.isInteger(rows.at(-1)?.revision)&&rows.at(-1).revision>1)s.append(button('Ver versiones anteriores',()=>profileHistory(c,rows.at(-1).revision),'block secondary'));statusBox(s);draw(s)
+})}
+function imaging(){if(state?.role!=='doctor')return home();const s=panel('Imagenología');s.append(nav(home));s.append(grid([['Rayos X','imaging',null,'Pendiente'],['Tomografía','scan',null,'Pendiente'],['Resonancia magnética','scan',null,'Pendiente'],['Mamografía','imaging',null,'Pendiente'],['Densitometría ósea','activity',null,'Pendiente'],['Medicina nuclear','scan',null,'Pendiente'],['Otros estudios','folder',null,'Pendiente']]));draw(s)}
+function invitationToken(v){const t=String(v||'').trim().toLowerCase();if(!/^[0-9a-f]{64}$/.test(t))throw Error('Invitación inválida.');return t}
+function professionalInvite(){
+ if(state?.role!=='doctor')return home();
+ const s=panel('Invitación de atención');s.append(nav(access));text(s,'Genera una invitación privada, de un solo uso y válida durante una hora. Compártela únicamente con el paciente de prueba al que atenderás.');
+ const out=el('textarea');out.readOnly=true;out.hidden=true;out.setAttribute('aria-label','Invitación privada');out.rows=3;
+ s.append(button('Generar invitación',()=>work(async e=>{await verified();if(state?.role!=='doctor')return;out.value='';out.hidden=true;const t=invitationToken(await rpc('faber_create_care_invite'));if(e!==epoch||!root.contains(s))return;out.value=t;out.hidden=false;statusText('Invitación generada. No es una contraseña ni un enlace de acceso.')}),'block'),out);statusBox(s);draw(s)
+}
+function patientCare(){
+ if(state?.role!=='patient'||!state.documentIdentityVerified||!code)return home();
+ const s=panel('Mis autorizaciones');s.append(nav(home));text(s,'Tú decides qué profesional puede consultar tu expediente. Autorizar no equivale a consentimiento de tratamiento. Puedes retirar el permiso posteriormente.');
+ fields(s,[['careInvitation','Invitación entregada por la médica','text',64]]);
+ const preview=el('div','record'),list=el('div','list');preview.hidden=true;let reviewed=null;
+ const reset=()=>{reviewed=null;preview.replaceChildren();preview.hidden=true};
+ const load=async e=>{
+  await verified();const rows=await rpc('faber_my_care');if(e!==epoch||!root.contains(s))return;
+  if(!Array.isArray(rows))throw Error('Autorizaciones no disponibles');list.replaceChildren();if(!rows.length)text(list,'No tienes autorizaciones registradas.');
+  for(const row of rows){const item=el('div','record');value(item,'Profesional',row.clinician_email);value(item,'Estado',row.revoked_at?'Revocada':'Activa');if(!row.revoked_at)item.append(button('Retirar autorización',()=>work(async ep=>{await verified();if(!window.confirm('¿Retirar el acceso de esta profesional a tu expediente?'))return;const ok=await rpc('faber_revoke_care',{p_clinician:requestId(row.clinician_uid)});if(ep!==epoch||!root.contains(s))return;await load(ep);statusText(ok?'Autorización retirada.':'No se modificó ninguna autorización.')}),'secondary'));list.append(item)}
+ };
+ s.append(button('Revisar invitación',()=>work(async e=>{
+  reset();await verified();const token=invitationToken($('careInvitation').value);const data=await rpc('faber_preview_care_invite',{p_token:token});if(e!==epoch||!root.contains(s)||$('careInvitation').value.trim().toLowerCase()!==token)return;
+  if(data?.consent_version!=='care-access-v1'||typeof data.clinician_email!=='string'||!Number.isFinite(Date.parse(data.expires_at))||Date.parse(data.expires_at)<=Date.now())throw Error('Invitación no disponible');
+  reviewed=token;preview.hidden=false;value(preview,'Profesional',data.clinician_email);value(preview,'Caducidad',new Date(data.expires_at).toLocaleString('es-EC'));
+  const l=el('label','check'),check=el('input');check.type='checkbox';l.append(check,el('span','','Autorizo expresamente a esta profesional a consultar mi expediente de prueba. Puedo revocar el acceso en cualquier momento.'));preview.append(l);
+  preview.append(button('Autorizar acceso',()=>work(async ep=>{await verified();if(!check.checked||!reviewed||reviewed!==invitationToken($('careInvitation').value))return statusText('Revisa y confirma la autorización.');const ok=await rpc('faber_accept_care_invite',{p_token:reviewed,p_consent_version:'care-access-v1',p_accept:true});if(ep!==epoch||!root.contains(s))return;if(ok!==true)throw Error('No se registró la autorización');$('careInvitation').value='';reset();await load(ep);statusText('Autorización registrada.')}),'block'));statusText('Revisa la profesional y el alcance antes de aceptar.');
+ }),'block'),preview,el('h3','','Profesionales autorizados'),list,button('Actualizar lista',()=>work(load),'block secondary'));statusBox(s);draw(s);$('careInvitation').addEventListener('input',reset);work(load)
+}
+function access(){if(state?.role!=='doctor')return home();const s=panel('Control de accesos');s.append(nav(home));text(s,'El rol y la sesión se verifican en el servidor. La auditoría clínica ya registra consultas y guardados; su visualización profesional todavía requiere un endpoint con permisos específicos. No se muestran eventos simulados.');s.append(button('Invitar a un paciente',professionalInvite,'block'));draw(s)}
+
+function eligible(module){try{pilotContext(profile,state?.role==='patient'?code:selected,state?.role,module,today());return true}catch{return false}}
+function addFormButton(s,n){if(!moduleItems.some(x=>x[0]===n))return;const ok=eligible(n);const b=button('Abrir formulario integrado',()=>launchForm(n),'block secondary');b.disabled=!ok;s.append(b);if(!ok)text(s,'Formulario integrado reservado a perfiles ficticios autorizados del piloto.')}
+function launchForm(n,panelId=null){return work(async e=>{
+ await verified();const p=subject(),expected=state.role==='patient'?code:selected;
+ const fresh=await rpc('faber_portal_profile',{p_code:p});if(e!==epoch||expected!==(state.role==='patient'?code:selected))return;
+ const ctx=pilotContext(fresh,expected,state.role,n,today());
+ let lab=null,body=[];
+ if(n==='PhenoAge'&&panelId){const d=await clinical.labOpen(panelId);if(d?.id!==panelId)throw Error('Panel incorrecto');lab=labInputs(d,ctx);if(!lab)throw Error('Panel no verificado o edad no coincide')}
+ if(n==='BodyTrack'){const rows=await clinical.bodyHistory(p);body=rows.map(x=>({id:x.id,measured_on:x.measured_on,reviewed_at:x.reviewed_at,metrics:x.metrics}));}
+ await verified();if(e!==epoch||expected!==(state.role==='patient'?code:selected))return;
+ const s=panel(n);s.append(nav(()=>{home()},'Cerrar formulario y volver'));text(s,'Piloto ficticio · Contexto compartido, sin nueva sesión. Los informes generados son de prueba; el guardado central desde el formulario aún no está habilitado.');
+ const frame=el('iframe','embedded-tool');frame.title=n+' · formulario integrado';frame.setAttribute('sandbox','allow-scripts allow-modals allow-downloads');frame.setAttribute('referrerpolicy','no-referrer');
+ const ready=el('p','muted','Preparando formulario…');ready.setAttribute('role','status');
+ let sent=false;
+ frame.addEventListener('load',async()=>{if(sent||e!==epoch||!frame.isConnected)return;sent=true;try{await verified();if(e!==epoch||!frame.isConnected||expected!==(state.role==='patient'?code:selected))return;frame.contentWindow.postMessage({type:'faber-form-pilot-v1',context:ctx,lab,body},'*');ready.textContent='Contexto de prueba enviado al formulario.'}catch{ready.textContent='No se pudo confirmar la sesión. Cierra el formulario.'}});
+ frame.src=formUrl(n);s.append(ready,frame);draw(s);
+})}
+
+function openModule(n){if(!canRead()){if(state?.role==='doctor')return selectPatient();return home()}const s=panel(n);s.append(nav(home));if(profile?.profile){value(s,'Nombre',profile.profile.name);value(s,'Edad actual',ageAt(profile.profile.birth_date))}value(s,'Código',state.role==='patient'?code:selected);text(s,'Se consultará el expediente autenticado sin pedir nuevamente los datos del paciente.');statusBox(s);const load=()=>work(async e=>{await verified();const p=subject();if(n==='Lab'){const rows=await clinical.labList(p);if(e===epoch)labList(rows)}else if(n==='BodyTrack'){const rows=await clinical.bodyHistory(p);if(e===epoch)bodyList(rows)}else if(n==='PhenoAge'){const rows=await clinical.labList(p);if(e===epoch)phenoList(rows)}else if(n==='Longeva'){const rows=await rpc('faber_longeva_pilot_history',{p_code:p,p_before_date:null,p_before_id:null});if(e===epoch)longevaList(rows)}else{const rows=await clinical.timeline(p);if(e===epoch)timelineList(rows)}});s.append(button('Consultar evaluaciones',load,'block'));addFormButton(s,n);text(s,'El historial y los formularios de prueba utilizan la cuenta central. No se transfieren credenciales por enlaces.');draw(s);load()}
+function listPage(name,rows,drawRow){const s=panel(name);s.append(nav(home));addFormButton(s,name.split(' · ')[0]);if(!Array.isArray(rows)||!rows.length)text(s,'No hay evaluaciones disponibles para esta cuenta.');else{const g=el('div','list');for(const r of rows){const x=el('div','record');drawRow(x,r);g.append(x)}s.append(g)}statusBox(s);draw(s)}
+function labList(rows){listPage('Lab · Mis evaluaciones',rows,(x,r)=>{value(x,'Fecha',r.collected_on);text(x,r.context_verified_at?'Contexto revisado':'Pendiente de revisión');x.append(button('Ver resultados',()=>work(async e=>{await verified();const d=await clinical.labOpen(r.id);if(e!==epoch)return;const s=panel('Resultados de laboratorio');s.append(nav(()=>labList(rows)));value(s,'Fecha',d.collected_on);for(const v of d.results||[]){const item=el('div','record');value(item,v.original_label,[v.original_value,v.original_unit].filter(Boolean).join(' '));text(item,v.verified_at?'Revisado':'No revisado');s.append(item)}draw(s)}),'secondary'))})}
+const metrics={weight:'Peso (kg)',fat:'Masa grasa (kg)',fatp:'Grasa corporal (%)',muscle:'Masa muscular esquelética (kg)',totalmuscle:'Masa muscular total (kg)',waterkg:'Agua corporal (kg)',waterp:'Agua corporal (%)',bmi:'IMC',visceral:'Indicador de grasa visceral'};
+function bodyList(rows){listPage('BodyTrack · Controles',rows,(x,r)=>{value(x,'Fecha',r.measured_on);text(x,r.reviewed_at?'Control revisado':'Control sin revisión');for(const [k,v] of Object.entries(r.metrics||{}))if(metrics[k])value(x,metrics[k],v);})}
+function phenoList(rows){listPage('PhenoAge · Laboratorios disponibles',rows,(x,r)=>{value(x,'Fecha',r.collected_on);text(x,r.phenoage_ready?'Panel completo y revisado para estimación':'Faltan biomarcadores o revisión del contexto');if(eligible('PhenoAge')&&r.context_verified_at)x.append(button('Usar resultados de esta fecha',()=>launchForm('PhenoAge',r.id),'secondary'));if(state.role==='doctor'&&r.phenoage_ready)x.append(button('Consultar borrador PhenoAge',()=>work(async e=>{await verified();const d=await clinical.phenoageDraft(r.id);if(e!==epoch)return;const s=panel('Estimación de edad fenotípica');s.append(nav(()=>phenoList(rows)));if(d.status==='draft'){value(s,'Edad en la fecha del estudio',d.chronological_age);value(s,'Edad fenotípica estimada',d.phenotypic_age);text(s,'Borrador experimental, no aprobado para diagnóstico.')}else text(s,'Estimación no disponible.');draw(s)}),'secondary'))})}
+function longevaList(rows){listPage('Longeva · Evaluaciones',rows,(x,r)=>{value(x,'Fecha',r.assessed_on);text(x,'Respuestas registradas · '+r.questionnaire_version)})}
+function timelineList(rows){listPage('Historia clínica · Evaluaciones',rows,(x,r)=>{value(x,r.kind==='lab'?'Laboratorio':'Bioimpedancia',r.event_date);text(x,r.reviewed?'Revisado':'Pendiente de revisión')})}
+const personalFields=[["phone","Teléfono celular o de contacto","tel",30],["province","Provincia o región de residencia","text",150],["city","Ciudad o cantón","text",150],["address","Dirección domiciliaria (opcional)","text",250],["occupation","Ocupación o profesión","text",150],["marital_status","Estado civil (opcional)",[["unknown","Prefiero no indicar"],["single","Soltero/a"],["married","Casado/a"],["union","Unión de hecho"],["divorced","Divorciado/a"],["widowed","Viudo/a"],["separated","Separado/a"],["other","Otro"]],150],["emergency_name","Nombre del contacto de emergencia (opcional)","text",150],["emergency_relationship","Parentesco o relación con el contacto","text",150],["emergency_phone","Teléfono del contacto de emergencia","tel",30]];
+const empty=()=>({revision:0,name:'',birth_date:'',document_number:'',document_kind:'PASAPORTE',document_country:'EC',physiological_profile:'unknown',anamnesis:{...Object.fromEntries(['personal','family','surgery','allergy','medication','reproductive'].map(k=>[k,{status:'unknown',detail:''}])),smoking:'unknown',alcohol:'unknown',activity:'unknown',sleep:'unknown',extra:'',...Object.fromEntries(personalFields.map(([k])=>[k,k==='marital_status'?'unknown':'']))}});
+const yn=[['unknown','No sé / no informado'],['no','No'],['yes','Sí'],['na','No aplica']];
+const steps=[
+['name','Datos personales','¿Cuál es su nombre completo?','text','user'],['birth_date','Datos personales','¿Cuál es su fecha de nacimiento?','date','user'],['document_kind','Identidad verificada','¿Qué documento utiliza?',[['PASAPORTE','Pasaporte de prueba']],'shield'],['document_country','Identidad verificada','País emisor (código de dos letras, EC para Ecuador)','text','shield'],['document_number','Identidad verificada','Documento ya verificado','text','shield'],['physiological_profile','Perfil clínico','¿Qué perfil fisiológico desea indicar?',[['unknown','No informado'],['f','Femenino'],['m','Masculino'],['other','Personalizado']],'user'],
+...[["phone","Datos personales y de contacto","Teléfono celular o de contacto","tel","user"],["province","Datos personales y de contacto","Provincia o región de residencia","text","user"],["city","Datos personales y de contacto","Ciudad o cantón","text","user"],["address","Datos personales y de contacto","Dirección domiciliaria (opcional)","text","user"],["occupation","Datos personales y de contacto","Ocupación o profesión","text","user"],["marital_status","Datos personales y de contacto","Estado civil (opcional)",[["unknown","Prefiero no indicar"],["single","Soltero/a"],["married","Casado/a"],["union","Unión de hecho"],["divorced","Divorciado/a"],["widowed","Viudo/a"],["separated","Separado/a"],["other","Otro"]],"user"],["emergency_name","Contacto de emergencia","Nombre del contacto de emergencia (opcional)","text","users"],["emergency_relationship","Contacto de emergencia","Parentesco o relación con el contacto","text","users"],["emergency_phone","Contacto de emergencia","Teléfono del contacto de emergencia","tel","users"]],
+['personal','Antecedentes personales','¿Tiene enfermedades o diagnósticos previos?',yn,'heart','Enfermedad, año y estado actual'],['family','Antecedentes familiares','¿Conoce enfermedades relevantes en su familia?',yn,'users','Enfermedad y parentesco, sin nombres'],['surgery','Antecedentes quirúrgicos','¿Ha tenido alguna cirugía?',yn,'surgery','Procedimiento y fecha aproximada'],['allergy','Alergias','¿Tiene alergias o reacciones adversas conocidas?',yn,'shield','Sustancia y reacción'],['medication','Medicamentos y suplementos','¿Utiliza medicamentos o suplementos?',yn,'pill','Nombre, dosis y frecuencia si conoce'],['reproductive','Salud reproductiva','¿Desea indicar antecedentes reproductivos o ginecoobstétricos?',yn,'heart','Ciclo, gestaciones, menopausia u otros datos pertinentes'],
+['smoking','Hábitos','¿Consume o ha consumido tabaco?',[['unknown','No informado'],['never','Nunca'],['former','Antes'],['current','Actualmente']],'activity'],['alcohol','Hábitos','¿Consume alcohol?',[['unknown','No informado'],['none','No'],['occasional','Ocasional'],['frequent','Frecuente']],'activity'],['activity','Hábitos','¿Cómo describe su actividad física?',[['unknown','No informado'],['low','Baja'],['moderate','Moderada'],['high','Alta']],'activity'],['sleep','Hábitos','¿Cómo describe su descanso?',[['unknown','No informado'],['good','Adecuado'],['variable','Variable'],['poor','Insuficiente']],'activity'],['extra','Información adicional','¿Desea añadir alguna observación?','textarea','history'],['review','Revisión','Confirme los datos antes de guardar.','review','check']];
+function startWizard(){if(state?.role!=='patient'||!profile)return home();const defaults=empty();draft=profile.profile?{...defaults,...JSON.parse(JSON.stringify(profile.profile)),anamnesis:{...defaults.anamnesis,...JSON.parse(JSON.stringify(profile.profile.anamnesis||{}))}}:defaults;if(!profile.profile&&onboardingDocument)draft.document_number=onboardingDocument;step=0;wizard()}
+function get(k){return Object.hasOwn(draft,k)?draft[k]:draft.anamnesis[k]}function put(k,v){if(Object.hasOwn(draft,k))draft[k]=v;else draft.anamnesis[k]=v}
+function validStep(k){if(k==='name')return get(k).trim().length>=2&&/\bDEMO\b/i.test(get(k));if(k==='birth_date')return ageAt(get(k))!==null;if(k==='document_country')return /^[A-Z]{2}$/.test(get(k).toUpperCase());if(k==='document_number')return /^DEMO[A-Z0-9]{1,16}$/.test(get(k).trim().toUpperCase());if(k==='document_kind')return get(k)==='PASAPORTE';return true}
+function wizard(){const [k,section,q,kind,ico,detail]=steps[step],s=panel('ANAMNESIS','wizard');s.append(nav(()=>{draft=null;home()},'Cancelar'));const p=el('div','progressline');p.append(el('span','','Pregunta '+(step+1)+' de '+steps.length),el('span','',Math.round((step+1)/steps.length*100)+' % del recorrido'));const meter=el('progress');meter.max=steps.length;meter.value=step+1;meter.setAttribute('aria-label','Avance de Anamnesis');s.append(p,meter);const h=el('div','stephead');h.append(icon(ico),el('h2','',section));s.append(h,el('h3','',q));let confirm=null;
+if(kind==='review'){value(s,'Nombre',draft.name);value(s,'Documento',draft.document_number);value(s,'Fecha de nacimiento',draft.birth_date);value(s,'Edad calculada',ageAt(draft.birth_date));value(s,'Código único',profile.code);for(const [key,label,type] of personalFields){const v=get(key);value(s,label,Array.isArray(type)?type.find(x=>x[0]===v)?.[1]||'No informado':v||'No informado')}for(const [key,title] of [['personal','Personales'],['family','Familiares'],['surgery','Quirúrgicos'],['allergy','Alergias'],['medication','Medicamentos'],['reproductive','Reproductivos']]){const a=get(key);value(s,title,(yn.find(x=>x[0]===a.status)?.[1]||'No informado')+(a.detail?' · '+a.detail:''))}const l=el('label','check');confirm=el('input');confirm.type='checkbox';l.append(confirm,el('span','','Confirmo que los datos de esta prueba son ficticios y que he revisado mis respuestas.'));s.append(l)}
+else if(Array.isArray(kind)){const opts=el('div','choices'),d=el('textarea');if(detail){d.maxLength=2000;d.placeholder=detail;d.setAttribute('aria-label',detail);d.value=get(k).detail;d.hidden=get(k).status!=='yes';d.addEventListener('input',()=>put(k,{status:'yes',detail:d.value}))}for(const [v,label] of kind){const b=button(label,()=>{if(detail){put(k,{status:v,detail:v==='yes'?d.value:''});d.hidden=v!=='yes';if(v!=='yes')d.value=''}else put(k,v);for(const item of opts.children)item.setAttribute('aria-pressed',String(item.dataset.value===v))});b.dataset.value=v;b.setAttribute('aria-pressed',String((detail?get(k).status:get(k))===v));opts.append(b)}s.append(opts);if(detail)s.append(d)}
+else{const n=el(kind==='textarea'?'textarea':'input');if(kind!=='textarea')n.type=kind;n.maxLength=kind==='textarea'?2000:(personalFields.find(x=>x[0]===k)?.[3]||150);n.value=get(k)??'';n.setAttribute('aria-label',q);if(kind==='date')n.max=today();n.addEventListener('input',()=>put(k,n.value));s.append(n)}
+statusBox(s);const a=el('div','actions'),prev=button('Anterior',()=>{step--;wizard()},'secondary');prev.disabled=step===0;a.append(prev,button(kind==='review'?'Guardar ficha':'Siguiente',()=>{if(!validStep(k)){statusText(k==='name'?'Use un nombre ficticio que incluya DEMO.':k==='document_number'?'Utilice un documento ficticio con prefijo DEMO.':'Revise este dato.');return}if(kind==='review'){if(!confirm.checked)return statusText('Confirme la revisión.');work(async e=>{await verified();const d=draft;await rpc('faber_portal_profile_save',{p_expected_revision:d.revision,p_name:d.name,p_birth:d.birth_date,p_doc:d.document_number,p_kind:d.document_kind,p_country:d.document_country.toUpperCase(),p_profile:d.physiological_profile,p_anamnesis:d.anamnesis,p_confirm:true});if(e!==epoch)return;draft=null;await loadProfile(null,e);if(e===epoch)home()})}else{step++;wizard()}}));s.append(a);draw(s)}
+client.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){clear();login('Sesión cerrada.')}});
+window.addEventListener('pagehide',()=>{clear();client.auth.stopAutoRefresh()});
+window.addEventListener('pageshow',e=>{if(e.persisted){clear();client.auth.signOut({scope:'local'}).catch(()=>{});login('Inicia sesión nuevamente.')}});
+// Confirmation links are processed by Auth; no session tokens are accepted from URLs.
+const incoming=new URL(location.href);
+const callback=incoming.searchParams.has('code')||incoming.searchParams.has('error')||incoming.searchParams.has('error_code')||/(access_token|refresh_token|error_description)=/.test(incoming.hash);
+if(callback){const failed=incoming.searchParams.has('error')||incoming.searchParams.has('error_code')||/(?:^#|&)error(?:_code|_description)?=/.test(incoming.hash);history.replaceState(null,'',location.pathname);login(failed?'El enlace de confirmación no pudo validarse. Escribe tu correo y selecciona No recibí la confirmación para solicitar otro.':'Si confirmaste tu correo, inicia sesión con tu contraseña.')}else login();
