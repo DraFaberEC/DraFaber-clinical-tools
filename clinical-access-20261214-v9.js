@@ -244,31 +244,65 @@ async function clinicalQuestionnaire(onboarding=false){
  if(record?.status==='personal_required'){patientReady=false;return personalSetup(openingEpoch,null,true)}
  if(record?.status!=='test'||!Number.isInteger(record.revision)||record.revision<0||!/^FAB-[A-Z0-9-]+$/.test(record.code||'')){statusText('No se pudo cargar la ficha.');return}
  const questions=steps.filter(x=>['personal','family','surgery','allergy','medication','reproductive','smoking','alcohol','activity','sleep','extra'].includes(x[0]));
- const data=Object.fromEntries(questions.map(([k])=>[k,record.answers?.[k]??empty().anamnesis[k]]));let i=record.revision>0?questions.length:0,revision=record.revision;const initial=revision===0,answered=new Set(initial?[]:questions.map(([k])=>k));
- function render(){
-  if(openingEpoch!==epoch||state?.role!=='patient')return;
-  const s=panel('ANAMNESIS','wizard');if(initial||onboarding){s.append(nav(()=>personalSetup(epoch,null,true),'Volver a Datos personales'));onboardingProgress(s,2)}else s.append(nav(home,'Volver'));value(s,'Código único',record.code);text(s,'Antecedentes clínicos independientes de Datos personales. Durante esta validación utiliza solo respuestas ficticias; se guardan en tu cuenta de prueba, no en un expediente clínico verificado.');
-  const p=el('div','progressline');p.append(el('span','',i===questions.length?'Revisión final':'Pregunta '+(i+1)+' de '+questions.length),el('span','',Math.round(Math.min(i+1,questions.length)/questions.length*100)+' %'));const meter=el('progress');meter.max=questions.length;meter.value=Math.min(i+1,questions.length);s.append(p,meter);
-  if(i===questions.length){
-   s.append(el('h2','','Revisión de antecedentes'));if(revision>0)value(s,'Versión guardada',revision);
-   for(const [k,label,q,kind,ico,detail] of questions){const v=data[k];value(s,label,detail?(kind.find(x=>x[0]===v.status)?.[1]||'No informado')+(v.detail?' · '+v.detail:''):Array.isArray(kind)?kind.find(x=>x[0]===v)?.[1]||'No informado':v||'No informado')}
-   const check=el('input');check.type='checkbox';const l=el('label','check');l.append(check,el('span','','Confirmo que las respuestas son ficticias y autorizo guardarlas para validar el funcionamiento.'));s.append(l);
-   s.append(button('Editar respuestas',()=>{i=0;render()},'block secondary'),button('Guardar Anamnesis',()=>work(async e=>{
-    if(!check.checked)return statusText('Confirma que son respuestas ficticias.');
-    await verified();if(!root.contains(s)||e!==openingEpoch)return;
-    let saved;try{saved=await rpc('faber_account_anamnesis_test_save',{p_expected_revision:revision,p_answers:data,p_synthetic:true})}catch{if(e===epoch&&root.contains(s))statusText('No se pudo guardar. Vuelve a abrir la ficha si fue modificada desde otro dispositivo.');return}
-    if(e!==epoch||!root.contains(s))return;
-    if(!Number.isInteger(saved)||saved!==revision+1)return statusText('No se pudo confirmar el guardado.');
-    revision=saved;if(initial||onboarding){await patientEntry(e);return}render();statusText('Anamnesis guardada. Puedes salir y volver a ingresar para consultarla.');
-   }),'block'),button(initial||onboarding?'Cerrar sesión':'Volver al portal',initial||onboarding?logout:home,'block secondary'));if(initial||onboarding)s.append(el('h3','sectiontitle','Aplicaciones bloqueadas'),grid(patientModuleTiles(false)));statusBox(s);draw(s);return
-  }
-  const [k,label,q,kind,ico,detail]=questions[i],h=el('div','stephead');h.append(icon(ico),el('h2','',label));s.append(h,el('h3','',q));
-  if(Array.isArray(kind)){const choices=el('div','choices'),d=el('textarea');if(detail){d.maxLength=2000;d.placeholder=detail;d.value=data[k].detail;d.hidden=data[k].status!=='yes';d.addEventListener('input',()=>{data[k].detail=d.value})}for(const [v,label] of kind){const b=button(label,()=>{answered.add(k);if(detail){data[k]={status:v,detail:v==='yes'?d.value:''};d.hidden=v!=='yes';if(v!=='yes')d.value=''}else data[k]=v;for(const x of choices.children)x.setAttribute('aria-pressed',String(x.dataset.value===v))});b.dataset.value=v;b.setAttribute('aria-pressed',String(answered.has(k)&&(detail?data[k].status:data[k])===v));choices.append(b)}s.append(choices);if(detail)s.append(d)}
-  else{const n=el('textarea');n.maxLength=2000;n.value=data[k];n.addEventListener('input',()=>{data[k]=n.value});s.append(n)}
-  const a=el('div','actions'),prev=button('Anterior',()=>{i--;render()},'secondary');prev.disabled=i===0;a.append(prev,button('Siguiente',()=>{if(Array.isArray(kind)&&!answered.has(k))return statusText('Selecciona una respuesta para continuar.');i++;render()}));s.append(a);if((initial||onboarding)&&i===0)s.append(el('h3','sectiontitle','Aplicaciones bloqueadas'),grid(patientModuleTiles(false)));statusBox(s);draw(s)
+ const data=Object.fromEntries(questions.map(([k])=>[k,record.answers?.[k]??empty().anamnesis[k]]));let revision=record.revision;const initial=revision===0,answered=new Set(initial?[]:questions.filter(([, , ,kind])=>Array.isArray(kind)).map(([k])=>k));
+ const s=panel('','wizard faber-form faber-anamnesis');
+ if(initial||onboarding){s.append(nav(()=>personalSetup(epoch,null,true),'Volver a Datos personales'));onboardingProgress(s,2)}else s.append(nav(home,'Volver'));
+ formTitle(s,'Anamnesis','history','Conoce tu salud en profundidad. Completa cada sección de tu historia clínica.');
+ s.append(el('p','faber-trial-note','Modo de prueba · Introduce únicamente respuestas ficticias.'));
+ const progress=el('div','faber-answer-progress'),caption=el('span'),meter=el('progress');meter.max=questions.filter(([, , ,kind])=>Array.isArray(kind)).length;meter.setAttribute('aria-label','Preguntas respondidas');progress.append(caption,meter);s.append(progress);
+ const groups=[
+  ['Antecedentes personales','heart','Enfermedades y diagnósticos previos.',['personal']],
+  ['Antecedentes familiares','users','Enfermedades relevantes en tu familia.',['family']],
+  ['Cirugías','surgery','Intervenciones quirúrgicas previas.',['surgery']],
+  ['Alergias','shield','Alergias y reacciones adversas.',['allergy']],
+  ['Medicamentos y suplementos','pill','Tratamientos y suplementación habitual.',['medication']],
+  ['Salud reproductiva','reproductive','Antecedentes reproductivos o ginecoobstétricos.',['reproductive']],
+  ['Hábitos','activity','Estilo de vida, actividad y descanso.',['smoking','alcohol','activity','sleep']],
+  ['Información adicional','document','Otras observaciones que desees indicar.',['extra']]
+ ];
+ const cards=[],questionCards=new Map(),habitIcons={smoking:'smoke',alcohol:'wine',activity:'activity',sleep:'moon'};
+ function updateProgress(){
+  meter.value=answered.size;caption.textContent=answered.size+' de '+meter.max+' preguntas respondidas';
+  for(const {keys,marker} of cards){const required=keys.filter(k=>k!=='extra');const done=required.length?required.every(k=>answered.has(k)):Boolean(data.extra.trim());marker.textContent=done?'✓':'';marker.hidden=!done;}
  }
- render();
+ for(const [index,[label,ico,subtitle,keys]] of groups.entries()){
+  const card=el('details','faber-accordion');card.dataset.section=keys[0];card.open=index===0;
+  const heading=el('summary','faber-accordion-header'),copy=el('div');copy.append(el('strong','',label),el('small','',subtitle));
+  const marker=el('span','faber-done');marker.setAttribute('aria-label','Completado');heading.append(icon(ico),copy,marker,el('span','faber-chevron'));card.append(heading);
+  const body=el('div','faber-accordion-body'+(keys.length>1?' faber-habits':''));
+  for(const k of keys){
+   const [, ,q,kind, ,detail]=questions.find(x=>x[0]===k);questionCards.set(k,card);
+   const item=el('div','faber-question');item.dataset.question=k;
+   const title=el('p','faber-question-title');if(habitIcons[k])title.append(icon(habitIcons[k]));title.append(document.createTextNode(q));item.append(title);
+   if(Array.isArray(kind)){
+    const choices=el('div','choices faber-chips');choices.setAttribute('role','group');choices.setAttribute('aria-label',q);let d=null;
+    if(detail){const wrap=el('div','faber-detail');d=el('textarea');d.id='anamnesis_'+k+'_detail';d.maxLength=2000;d.placeholder=detail;d.value=data[k].detail;const l=el('label','','Especifica (opcional)');l.htmlFor=d.id;wrap.append(l,d);wrap.hidden=data[k].status!=='yes';d.addEventListener('input',()=>{data[k].detail=d.value});item.append(choices,wrap);}
+    else item.append(choices);
+    for(const [v,optionLabel] of kind){
+     const btn=button(optionLabel,()=>{answered.add(k);if(detail){data[k]={status:v,detail:v==='yes'?d.value:''};d.parentElement.hidden=v!=='yes';if(v!=='yes')d.value=''}else data[k]=v;for(const x of choices.children)x.setAttribute('aria-pressed',String(x.dataset.value===v));updateProgress();statusText('')});
+     btn.dataset.value=v;btn.setAttribute('aria-pressed',String(answered.has(k)&&(detail?data[k].status:data[k])===v));choices.append(btn);
+    }
+   }else{const n=el('textarea');n.maxLength=2000;n.value=data[k];n.setAttribute('aria-label',q);n.placeholder='Escribe aquí si deseas añadir alguna información.';n.addEventListener('input',()=>{data[k]=n.value;updateProgress()});item.append(n)}
+   body.append(item);
+  }
+  card.append(body);s.append(card);cards.push({keys,marker});
+ }
+ const check=el('input');check.type='checkbox';const l=el('label','check faber-confirm');l.append(check,el('span','','Confirmo que las respuestas son ficticias y autorizo guardarlas para validar el funcionamiento.'));s.append(l);
+ statusBox(s);
+ const save=button('Guardar Anamnesis',()=>work(async e=>{
+  const missing=questions.find(([k, , ,kind])=>Array.isArray(kind)&&!answered.has(k));
+  if(missing){const card=questionCards.get(missing[0]);card.open=true;card.scrollIntoView({behavior:'smooth',block:'center'});card.querySelector('[data-question="'+missing[0]+'"] button')?.focus({preventScroll:true});statusText('Completa todas las preguntas o selecciona No informado / No sé.');return}
+  if(!check.checked)return statusText('Confirma que son respuestas ficticias.');
+  await verified();if(!root.contains(s)||e!==openingEpoch)return;
+  let saved;try{saved=await rpc('faber_account_anamnesis_test_save',{p_expected_revision:revision,p_answers:data,p_synthetic:true})}catch{if(e===epoch&&root.contains(s))statusText('No se pudo guardar. Vuelve a abrir la ficha si fue modificada desde otro dispositivo.');return}
+  if(e!==epoch||!root.contains(s))return;
+  if(!Number.isInteger(saved)||saved!==revision+1)return statusText('No se pudo confirmar el guardado.');
+  revision=saved;if(initial||onboarding){await patientEntry(e);return}check.checked=false;statusText('Anamnesis guardada correctamente.');
+ }),'block faber-primary');
+ s.append(save,button(initial||onboarding?'Cerrar sesión':'Volver al portal',initial||onboarding?logout:home,'block secondary'));if(initial||onboarding)lockedApplications(s);
+ updateProgress();draw(s);
 }
+
 function reviewIdentity(){
  if(state?.role!=='doctor')return login();
  const s=panel('Nuevos registros · Verificación');s.append(nav(home));text(s,'Revisión de identidad clínica. Solo el verificador autorizado, con MFA y comprobación presencial del documento y del control de la cuenta, puede vincular el expediente. No es necesaria para crear ni abrir una cuenta.');
