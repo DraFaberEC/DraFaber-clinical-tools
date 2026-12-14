@@ -135,9 +135,9 @@ function showPersonalSummary(s,data){
 }
 async function provisionalHome(enterEpoch=epoch){
  if(state?.role!=='patient'||state.documentIdentityVerified)return home();
- const s=panel('Mi portal','entry');const hero=el('div','hero'),c=el('div');hero.append(icon('user'));c.append(el('h2','','Cuenta activa'),el('p','muted','Tu correo está confirmado.'));hero.append(c);s.append(hero);
+ const s=panel('Mi portal','entry');const hero=el('div','hero'),c=el('div');hero.append(icon('user'));c.append(el('h2','','Cuenta activa'),el('p','muted','Datos personales y Anamnesis · V8'));hero.append(c);s.append(hero);
  const info=el('div','record');text(info,'Consultando tus datos…');s.append(info);
- s.append(grid([['Datos personales','user',()=>personalSetup(epoch),'Identificación y código único'],['Anamnesis','history',clinicalQuestionnaire,'Antecedentes clínicos']]));
+ s.append(grid([['Datos personales','user',()=>personalSetup(epoch),'Completar / editar · Código único'],['Anamnesis','history',clinicalQuestionnaire,'Cuestionario y guardado de prueba']]));
  s.append(button('Cerrar sesión',logout,'block secondary'));statusBox(s);draw(s);
  try{const d=personalRecord(await rpc('faber_account_personal',{p_code:null}));if(enterEpoch!==epoch||!root.contains(s))return;info.replaceChildren();if(d.personal){value(info,'Paciente',d.personal.first_names+' '+d.personal.last_names);value(info,'Código único',d.code);text(info,'Puedes actualizar tus datos sin cambiar el código.')}else{text(info,'Completa Datos personales. Tu código único se asignará automáticamente al guardar.')}}catch{if(enterEpoch===epoch&&root.contains(s)){info.replaceChildren();text(info,'No se pudieron consultar tus datos. Tu cuenta sigue activa.');}}
 }
@@ -173,7 +173,7 @@ async function personalSetup(enterEpoch=epoch,patientCode=null){
    if(!check.checked)return statusText('Confirma los datos antes de guardar.');
    let saved;try{saved=personalRecord(await rpc('faber_account_personal_save',{p_expected_revision:data.revision,p_identity_revision:data.identity.revision,p_personal:personal,p_doc:d.doc,p_kind:d.kind,p_country:d.country,p_confirm:true,p_code:patientCode}))}catch{if(e===epoch&&root.contains(s))statusText('No se pudieron guardar los datos. Verifica el documento o vuelve a abrir la ficha si hubo cambios.');return}
    if(e!==epoch||!root.contains(s)||(doctor&&selected!==patientCode))return;
-   data=saved;f.clear();check.checked=false;docEditor.hidden=true;editDoc.hidden=false;docInfo.replaceChildren();identitySummary(docInfo,declaredIdentity(data.identity));editor.hidden=true;current.hidden=false;edit.hidden=false;summary();statusText('Datos guardados. Tu código único permanece asociado a esta cuenta.');
+   data=saved;f.clear();check.checked=false;docEditor.hidden=true;editDoc.hidden=false;docInfo.replaceChildren();identitySummary(docInfo,declaredIdentity(data.identity));editor.hidden=true;current.hidden=false;edit.hidden=false;summary();statusText('Datos guardados. Código único: '+data.code);
   }),'block');
   editor.append(save);s.append(edit,editor,button(doctor?'Volver al expediente':'Continuar a Anamnesis',doctor?back:clinicalQuestionnaire,'block secondary'));
   if(data.identity.revision>0){const kind=$('personalIdentityKind'),country=$('personalIdentityCountry');kind.value=data.identity.document_kind;kind.dispatchEvent(new Event('change'));country.value=data.identity.document_country}
@@ -182,18 +182,37 @@ async function personalSetup(enterEpoch=epoch,patientCode=null){
 function identitySetup(e=epoch,patientCode=null){return personalSetup(e,patientCode)}
 // The clinical-only questionnaire is independent of demographics. Permanent health-data
 // storage remains closed until end-to-end authorization and isolation have been validated.
-function clinicalQuestionnaire(){
+async function clinicalQuestionnaire(){
  if(state?.role!=='patient')return home();
+ const openingEpoch=epoch,loading=panel('ANAMNESIS','wizard');loading.append(nav(home));text(loading,'Cargando antecedentes…');statusBox(loading);draw(loading);
+ let record;
+ try{await verified();record=await rpc('faber_account_anamnesis_test')}catch{if(openingEpoch===epoch&&root.contains(loading))statusText('No se pudo abrir Anamnesis. Vuelve a ingresar a tu cuenta.');return}
+ if(openingEpoch!==epoch||!root.contains(loading))return;
+ if(record?.status==='personal_required'){loading.replaceChildren();loading.append(nav(home),el('h2','','ANAMNESIS'));text(loading,'Completa primero Datos personales para que el sistema asigne tu código único.');loading.append(button('Completar datos personales',()=>personalSetup(epoch),'block'));return}
+ if(record?.status!=='test'||!Number.isInteger(record.revision)||record.revision<0||!/^FAB-[A-Z0-9-]+$/.test(record.code||'')){statusText('No se pudo cargar la ficha.');return}
  const questions=steps.filter(x=>['personal','family','surgery','allergy','medication','reproductive','smoking','alcohol','activity','sleep','extra'].includes(x[0]));
- const data=empty().anamnesis;let i=0;
+ const data=Object.fromEntries(questions.map(([k])=>[k,record.answers?.[k]??empty().anamnesis[k]]));let i=record.revision>0?questions.length:0,revision=record.revision;
  function render(){
-  const s=panel('ANAMNESIS','wizard');s.append(nav(home,'Volver'));text(s,'Cuestionario clínico separado de Datos personales. Por ahora, utiliza únicamente respuestas ficticias: no se guardarán en el expediente.');
-  const p=el('div','progressline');p.append(el('span','','Pregunta '+Math.min(i+1,questions.length)+' de '+questions.length),el('span','',Math.round(Math.min(i+1,questions.length)/questions.length*100)+' %'));const meter=el('progress');meter.max=questions.length;meter.value=Math.min(i+1,questions.length);s.append(p,meter);
-  if(i===questions.length){s.append(el('h2','','Revisión de antecedentes'));for(const [k,label,q,kind,ico,detail] of questions){const v=data[k];value(s,label,detail?(kind.find(x=>x[0]===v.status)?.[1]||'No informado')+(v.detail?' · '+v.detail:''):Array.isArray(kind)?kind.find(x=>x[0]===v)?.[1]||'No informado':v||'No informado')}s.append(button('Editar respuestas',()=>{i=0;render()},'block secondary'),button('Finalizar revisión sin guardar',home,'block'));draw(s);return}
+  if(openingEpoch!==epoch||state?.role!=='patient')return;
+  const s=panel('ANAMNESIS','wizard');s.append(nav(home,'Volver'));value(s,'Código único',record.code);text(s,'Antecedentes clínicos independientes de Datos personales. Durante esta validación utiliza solo respuestas ficticias; se guardan en tu cuenta de prueba, no en un expediente clínico verificado.');
+  const p=el('div','progressline');p.append(el('span','',i===questions.length?'Revisión final':'Pregunta '+(i+1)+' de '+questions.length),el('span','',Math.round(Math.min(i+1,questions.length)/questions.length*100)+' %'));const meter=el('progress');meter.max=questions.length;meter.value=Math.min(i+1,questions.length);s.append(p,meter);
+  if(i===questions.length){
+   s.append(el('h2','','Revisión de antecedentes'));if(revision>0)value(s,'Versión guardada',revision);
+   for(const [k,label,q,kind,ico,detail] of questions){const v=data[k];value(s,label,detail?(kind.find(x=>x[0]===v.status)?.[1]||'No informado')+(v.detail?' · '+v.detail:''):Array.isArray(kind)?kind.find(x=>x[0]===v)?.[1]||'No informado':v||'No informado')}
+   const check=el('input');check.type='checkbox';const l=el('label','check');l.append(check,el('span','','Confirmo que las respuestas son ficticias y autorizo guardarlas para validar el funcionamiento.'));s.append(l);
+   s.append(button('Editar respuestas',()=>{i=0;render()},'block secondary'),button('Guardar Anamnesis',()=>work(async e=>{
+    if(!check.checked)return statusText('Confirma que son respuestas ficticias.');
+    await verified();if(!root.contains(s)||e!==openingEpoch)return;
+    let saved;try{saved=await rpc('faber_account_anamnesis_test_save',{p_expected_revision:revision,p_answers:data,p_synthetic:true})}catch{if(e===epoch&&root.contains(s))statusText('No se pudo guardar. Vuelve a abrir la ficha si fue modificada desde otro dispositivo.');return}
+    if(e!==epoch||!root.contains(s))return;
+    if(!Number.isInteger(saved)||saved!==revision+1)return statusText('No se pudo confirmar el guardado.');
+    revision=saved;render();statusText('Anamnesis guardada. Puedes salir y volver a ingresar para consultarla.');
+   }),'block'),button('Volver al portal',home,'block secondary'));statusBox(s);draw(s);return
+  }
   const [k,label,q,kind,ico,detail]=questions[i],h=el('div','stephead');h.append(icon(ico),el('h2','',label));s.append(h,el('h3','',q));
   if(Array.isArray(kind)){const choices=el('div','choices'),d=el('textarea');if(detail){d.maxLength=2000;d.placeholder=detail;d.value=data[k].detail;d.hidden=data[k].status!=='yes';d.addEventListener('input',()=>{data[k].detail=d.value})}for(const [v,label] of kind){const b=button(label,()=>{if(detail){data[k]={status:v,detail:v==='yes'?d.value:''};d.hidden=v!=='yes';if(v!=='yes')d.value=''}else data[k]=v;for(const x of choices.children)x.setAttribute('aria-pressed',String(x.dataset.value===v))});b.dataset.value=v;b.setAttribute('aria-pressed',String((detail?data[k].status:data[k])===v));choices.append(b)}s.append(choices);if(detail)s.append(d)}
   else{const n=el('textarea');n.maxLength=2000;n.value=data[k];n.addEventListener('input',()=>{data[k]=n.value});s.append(n)}
-  const a=el('div','actions'),prev=button('Anterior',()=>{i--;render()},'secondary');prev.disabled=i===0;a.append(prev,button('Siguiente',()=>{i++;render()}));s.append(a);draw(s)
+  const a=el('div','actions'),prev=button('Anterior',()=>{i--;render()},'secondary');prev.disabled=i===0;a.append(prev,button('Siguiente',()=>{i++;render()}));s.append(a);statusBox(s);draw(s)
  }
  render();
 }
