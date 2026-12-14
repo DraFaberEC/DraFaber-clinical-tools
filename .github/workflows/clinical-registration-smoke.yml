@@ -9,7 +9,7 @@ permissions:
   contents: read
 jobs:
   published-registration:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 8
     steps:
       - name: Install pinned browser test dependency
@@ -32,7 +32,7 @@ jobs:
               // Never perform a state-changing request to the clinical backend.
               await page.route('https://dbwjwmbfhrxnnbvcpaum.supabase.co/**', route =>
                 ['GET','HEAD','OPTIONS'].includes(route.request().method()) ? route.continue() : route.abort());
-              const response = await page.goto('https://drafaberec.github.io/DraFaber-clinical-tools/clinical.html?v=signup4',{waitUntil:'domcontentloaded',timeout:45000});
+              const response = await page.goto('https://drafaberec.github.io/DraFaber-clinical-tools/clinical.html?v=signup5',{waitUntil:'domcontentloaded',timeout:45000});
               assert.equal(response.status(),200);
               const create = page.getByRole('button',{name:'Crear mi cuenta',exact:true});
               await create.waitFor({state:'visible',timeout:30000});
