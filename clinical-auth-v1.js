@@ -65,34 +65,62 @@ function registrationPending(mail){
  button('Volver al registro',registrationInfo,'block secondary'));statusBox(s);draw(s)
 }
 function otp(mail){const s=panel('Código de acceso','entry');s.append(nav(()=>login()));text(s,'Si la cuenta autorizada existe, el servidor enviará un código al correo.');fields(s,[['otp','Código recibido','text',10]]);s.append(button('Confirmar código',()=>work(async e=>{const v=$('otp').value.trim();$('otp').value='';const st=await session.verifyOtp(mail,v);if(e===epoch)await route(st,e)}),'block'));statusBox(s);draw(s)}
-async function route(st,e){if(e!==epoch)return;if(st.status!=='active'){clear();login('No se confirmó una sesión activa.');return}state=st;if(st.role==='mfa_required'){await mfa(e);return}if(st.role==='patient'){if(!st.registered||!st.documentIdentityVerified){await unverified(e);return}code=await clinical.myCode();if(e!==epoch)return;if(!code){clear();login('Identidad no confirmada.');return}await loadProfile(null,e);if(e===epoch){if(profile&&!profile.profile)startWizard();else home()}}else if(st.role==='doctor'){home()}else{clear();login('Acceso no autorizado.')}}
+async function route(st,e){if(e!==epoch)return;if(st.status!=='active'){clear();login('No se confirmó una sesión activa.');return}state=st;if(st.role==='mfa_required'){await mfa(e);return}if(st.role==='patient'){if(!st.registered||!st.documentIdentityVerified){await provisionalHome(e);return}code=await clinical.myCode();if(e!==epoch)return;if(!code){clear();login('Identidad no confirmada.');return}await loadProfile(null,e);if(e===epoch){if(profile&&!profile.profile)startWizard();else home()}}else if(st.role==='doctor'){home()}else{clear();login('Acceso no autorizado.')}}
 async function mfa(e){const list=await session.factors();if(e!==epoch)return;const s=panel('Verificación profesional','entry');text(s,'El segundo factor es obligatorio para el panel médico.');const select=el('select');select.id='factor';select.setAttribute('aria-label','Autenticador');for(const f of list){const o=el('option','',f.label);o.value=f.id;select.append(o)}s.append(select);fields(s,[['mfacode','Código de seis dígitos','text',6]]);const b=button('Verificar',()=>work(async ep=>{const v=$('mfacode').value.trim();$('mfacode').value='';const st=await session.verifyMfa($('factor').value,v);if(ep===epoch)await route(st,ep)}),'block');b.disabled=!list.length;s.append(b,button('Cerrar sesión',logout,'block secondary'));if(!list.length)text(s,'No consta un autenticador verificado. Solicite la configuración del acceso profesional.');statusBox(s);draw(s)}
 function syntheticDocument(v){const d=String(v||'').trim().toUpperCase();if(!/^DEMO[A-Z0-9]{1,16}$/.test(d))throw Error('Documento ficticio inválido.');return d}
 function requestId(v){const id=String(v||'').trim();if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id))throw Error('Solicitud inválida.');return id}
-async function unverified(enterEpoch=epoch){
- if(state?.role!=='patient'||state.registered)return login();
- const s=panel('Verificación de identidad','entry');text(s,'Cuenta autenticada. Registra un pasaporte ficticio (DEMO seguido de letras o números). La revisión de identidad debe aprobarla una profesional autorizada. No introduzcas un documento real.');
- fields(s,[['pilotDoc','Documento ficticio','text',20]]);
- const l=el('label','check'),check=el('input');check.type='checkbox';l.append(check,el('span','','Confirmo que el documento corresponde a una identidad exclusivamente ficticia.'));s.append(l);
- const output=el('div','record');output.hidden=true;
- const renderPending=(id,expires)=>{output.replaceChildren();value(output,'Número de solicitud',requestId(id));if(expires&&Number.isFinite(Date.parse(expires)))value(output,'Vigencia',new Date(expires).toLocaleString('es-EC'));text(output,'Entrega este número a la profesional para revisión presencial de la cuenta de prueba. No es el código del paciente ni una contraseña.');output.hidden=false};
- s.append(button('Solicitar verificación',()=>work(async e=>{
-  await verified();if(!check.checked)return statusText('Confirma que el documento es ficticio.');
-  const doc=syntheticDocument($('pilotDoc').value);const id=requestId(await rpc('faber_identity_request',{p_doc:doc,p_kind:'PASAPORTE',p_country:'EC'}));if(e!==epoch)return;onboardingDocument=doc;
-  $('pilotDoc').value='';check.checked=false;renderPending(id);statusText('Solicitud registrada.');
- }),'block'),output,button('Comprobar si ya está aprobada',()=>work(async e=>{const st=await session.status();if(e===epoch)await route(st,e)}),'block secondary'),button('Cerrar sesión',logout,'block secondary'));statusBox(s);draw(s)
- try{
-  const progress=await rpc('faber_my_identity_request_status');
-  if(enterEpoch!==epoch||!root.contains(s))return;
-  if(progress?.status==='pending'){renderPending(progress.request_id,progress.expires_at);statusText('Ya existe una solicitud en revisión. No necesitas crear otra.')}
-  else if(progress?.status==='expired')statusText('La solicitud anterior caducó. Puedes solicitar una nueva.');
-  else if(progress?.status==='review_required')statusText('Tu solicitud requiere revisión. Consulta a la profesional.');
-  else if(progress?.status==='approved')statusText('Identidad aprobada. Pulsa Comprobar si ya está aprobada para continuar.');
- }catch{if(enterEpoch===epoch&&root.contains(s))statusText('No se pudo recuperar el estado de tu solicitud. Puedes volver a comprobarlo.')}
+// Account creation is independent of clinical identity approval. An unverified account can
+// use its own portal; no clinical access or patient code is issued from a self-declared ID.
+function validateDocument(raw,kind,country){
+ const d=String(raw||'').trim().toUpperCase().replace(/[\s-]/g,'');
+ const c=String(country||'').trim().toUpperCase();
+ if(kind==='CEDULA'){
+  if(c!=='EC'||!/^\d{10}$/.test(d))return {error:'La cédula ecuatoriana debe tener 10 dígitos.'};
+  const province=Number(d.slice(0,2)),third=Number(d[2]);
+  if((province<1||province>24)&&province!==30||third>5)return {error:'Revisa el número de cédula: su estructura no es válida.'};
+  let sum=0;for(let i=0;i<9;i++){const n=Number(d[i])*(i%2===0?2:1);sum+=n>9?n-9:n}
+  if((10-sum%10)%10!==Number(d[9]))return {error:'El dígito verificador de la cédula no coincide. Revisa los 10 números de tu documento.'};
+  return {doc:d,kind,country:c};
+ }
+ if(kind==='PASAPORTE'){
+  if(!/^[A-Z0-9]{4,20}$/.test(d)||!/^[A-Z]{2}$/.test(c))return {error:'Revisa el número de pasaporte y el código del país emisor (dos letras).'};
+  return {doc:d,kind,country:c};
+ }
+ return {error:'Selecciona un documento válido.'}
+}
+function documentFields(s,prefix){
+ const g=el('div','fields'),w=el('div','field'),l=el('label','','Tipo de documento'),n=el('select');n.id=prefix+'Kind';l.htmlFor=n.id;
+ for(const [v,label] of [['CEDULA','Cédula ecuatoriana'],['PASAPORTE','Pasaporte']]){const o=el('option','',label);o.value=v;n.append(o)}w.append(l,n);
+ const wc=el('div','field'),lc=el('label','','País emisor (EC para Ecuador)'),country=el('input');country.type='text';country.id=prefix+'Country';country.maxLength=2;country.value='EC';lc.htmlFor=country.id;wc.append(lc,country);
+ const wd=el('div','field'),ld=el('label','','Número de documento'),doc=el('input');doc.type='text';doc.id=prefix+'Doc';doc.autocomplete='off';ld.htmlFor=doc.id;wd.append(ld,doc);
+ const update=()=>{const ced=n.value==='CEDULA';wc.hidden=ced;if(ced)country.value='EC';doc.inputMode=ced?'numeric':'text';doc.maxLength=ced?10:20;doc.placeholder=ced?'10 dígitos':'Número de pasaporte';ld.textContent=ced?'Número de cédula':'Número de pasaporte'};
+ n.addEventListener('change',update);g.append(w,wc,wd);s.append(g);n.value='CEDULA';update();
+ return {read:()=>validateDocument(doc.value,n.value,country.value),clear:()=>{doc.value=''}};
+}
+async function provisionalHome(enterEpoch=epoch){
+ if(state?.role!=='patient'||state.documentIdentityVerified)return home();
+ const s=panel('Mi portal','entry');const hero=el('div','hero'),c=el('div');hero.append(icon('user'));c.append(el('h2','','Cuenta activa'),el('p','muted','Tu correo está confirmado.'));hero.append(c);s.append(hero);
+ text(s,'Ya puedes entrar a tu cuenta. No necesitas aprobación para iniciar sesión ni para configurar tu identificación.');
+ const st=el('div','record');text(st,'Consultando el estado de tu identificación…');s.append(st);
+ s.append(grid([['Mi identificación','user',()=>identitySetup(epoch)],['Anamnesis','history',()=>provisionalUnavailable('Anamnesis'),'Guardado clínico pendiente'],['Mi perfil','user',()=>provisionalUnavailable('Mi perfil'),'Identificación pendiente']]));
+ s.append(button('Actualizar estado',()=>work(async e=>{const fresh=await session.status();if(e===epoch)await route(fresh,e)}),'block secondary'),button('Cerrar sesión',logout,'block secondary'));statusBox(s);draw(s);
+ try{const p=await rpc('faber_my_identity_request_status');if(enterEpoch!==epoch||!root.contains(s))return;st.replaceChildren();if(p?.status==='pending'){value(st,'Identificación','Documento recibido, pendiente de revisión');text(st,'Puedes seguir entrando a tu cuenta mientras se verifica el documento.')}else if(p?.status==='expired'){text(st,'Tu solicitud anterior caducó. Puedes actualizar la identificación.')}else if(p?.status==='approved'){text(st,'Identidad aprobada. Pulsa Actualizar estado para continuar.')}else if(p?.status==='review_required'){text(st,'La identificación requiere revisión profesional.')}else{text(st,'Completa tu identificación cuando puedas. No es necesario solicitar autorización para abrir tu cuenta.')}}catch{if(enterEpoch===epoch&&root.contains(s)){st.replaceChildren();text(st,'No se pudo consultar el estado de identificación. Tu cuenta sigue activa.');}}
+}
+function provisionalUnavailable(title){const s=panel(title,'entry');s.append(nav(()=>provisionalHome(epoch)));text(s,'Tu cuenta ya está activa. La ficha clínica y sus evaluaciones permanecen restringidas hasta terminar las pruebas de seguridad y verificar tu identidad. No introduzcas todavía información clínica real.');s.append(button('Completar identificación',()=>identitySetup(epoch),'block'));draw(s)}
+async function identitySetup(enterEpoch=epoch){
+ if(state?.role!=='patient'||state.documentIdentityVerified)return home();
+ const s=panel('Mi identificación','entry');s.append(nav(()=>provisionalHome(epoch)));text(s,'Introduce tu cédula o pasaporte. Este paso no condiciona el inicio de sesión. El número se usa para solicitar la comprobación de identidad y evitar vincular expedientes de otras personas; no confirma por sí solo la titularidad. El servidor conserva una huella protegida del documento en la solicitud.');
+ const f=documentFields(s,'patientIdentity');const output=el('div','record');output.hidden=true;
+ const renderPending=(id,expires)=>{output.replaceChildren();value(output,'Identificación','Solicitud recibida');value(output,'Referencia',requestId(id));if(expires&&Number.isFinite(Date.parse(expires)))value(output,'Vigencia',new Date(expires).toLocaleString('es-EC'));text(output,'Tu cuenta sigue activa. La vinculación del expediente se verifica por separado.');output.hidden=false};
+ s.append(button('Registrar documento',()=>work(async e=>{
+  await verified();const d=f.read();if(d.error)return statusText(d.error);
+  try{const id=requestId(await rpc('faber_identity_request',{p_doc:d.doc,p_kind:d.kind,p_country:d.country}));if(e!==epoch||!root.contains(s))return;onboardingDocument=d.kind==='PASAPORTE'&&/^DEMO[A-Z0-9]{1,16}$/.test(d.doc)?d.doc:null;f.clear();renderPending(id);statusText('Documento recibido. Puedes volver a tu portal sin esperar la revisión.')}catch{if(e===epoch&&root.contains(s))statusText('No se pudo registrar el documento. Revisa el número y el estado de tu cuenta; si ya tienes una solicitud, vuelve al portal.')}
+ }),'block'),output,button('Continuar a mi portal',()=>provisionalHome(epoch),'block secondary'));statusBox(s);draw(s);
+ try{const progress=await rpc('faber_my_identity_request_status');if(enterEpoch!==epoch||!root.contains(s))return;if(progress?.status==='pending')renderPending(progress.request_id,progress.expires_at);else if(progress?.status==='expired')statusText('La solicitud anterior caducó. Puedes registrar otra.')}catch{}
 }
 function reviewIdentity(){
  if(state?.role!=='doctor')return login();
- const s=panel('Nuevos registros · Verificación');s.append(nav(home));text(s,'Revisión de solicitudes ficticias. Solo el verificador autorizado, con MFA y comprobación presencial del documento y del control de la cuenta, puede aprobar.');
+ const s=panel('Nuevos registros · Verificación');s.append(nav(home));text(s,'Revisión de identidad clínica. Solo el verificador autorizado, con MFA y comprobación presencial del documento y del control de la cuenta, puede vincular el expediente. No es necesaria para crear ni abrir una cuenta.');
  fields(s,[['reviewId','Número de solicitud','text',36]]);
  const result=el('div','record');result.hidden=true;let reviewed=null;
  const clearReview=()=>{reviewed=null;result.replaceChildren();result.hidden=true};
@@ -101,12 +129,12 @@ function reviewIdentity(){
   const data=await rpc('faber_identity_review_preview',{p_request:id});if(e!==epoch||!root.contains(s))return;
   if(!data||data.request_id!==id||typeof data.account_email!=='string'||!Number.isFinite(Date.parse(data.expires_at))||Date.parse(data.expires_at)<=Date.now())throw Error('Solicitud no disponible.');
   reviewed=id;result.hidden=false;value(result,'Correo de la cuenta solicitante',data.account_email);value(result,'Caducidad',new Date(data.expires_at).toLocaleString('es-EC'));
-  fields(result,[['reviewDoc','Pasaporte ficticio presentado','text',20],['reviewMail','Correo comprobado presencialmente','email',254]]);
-  const label=el('label','check'),check=el('input');check.type='checkbox';label.append(check,el('span','','He comprobado el documento ficticio y el control de la cuenta de prueba de forma presencial.'));result.append(label);
-  result.append(button('Aprobar identidad de prueba',()=>work(async ep=>{
+  const identity=documentFields(result,'reviewIdentity');fields(result,[['reviewMail','Correo comprobado presencialmente','email',254]]);
+  const label=el('label','check'),check=el('input');check.type='checkbox';label.append(check,el('span','','He comprobado el documento presentado y el control de la cuenta de forma presencial.'));result.append(label);
+  result.append(button('Verificar identidad clínica',()=>work(async ep=>{
    await verified();if(!reviewed||reviewed!==requestId($('reviewId').value)||!check.checked)return statusText('Revisa la solicitud y confirma expresamente.');
-   const doc=syntheticDocument($('reviewDoc').value),mail=$('reviewMail').value.trim();if(mail.toLowerCase()!==data.account_email.trim().toLowerCase())return statusText('El correo comprobado no coincide.');
-   const ok=await rpc('faber_identity_approve',{p_request:reviewed,p_doc:doc,p_kind:'PASAPORTE',p_country:'EC',p_account_email:mail,p_confirm:true});
+   const d=identity.read();if(d.error)return statusText(d.error);const mail=$('reviewMail').value.trim();if(mail.toLowerCase()!==data.account_email.trim().toLowerCase())return statusText('El correo comprobado no coincide.');
+   const ok=await rpc('faber_identity_approve',{p_request:reviewed,p_doc:d.doc,p_kind:d.kind,p_country:d.country,p_account_email:mail,p_confirm:true});
    if(ep!==epoch||!root.contains(s))return;if(ok!==true)throw Error('No se aprobó.');clearReview();$('reviewId').value='';statusText('Identidad aprobada. El servidor asignó el código único. El paciente puede consultar su estado en Clinical.');
   }),'block'));
   statusText('Solicitud disponible para revisión.');
@@ -117,7 +145,7 @@ function openAnamnesis(){return work(async e=>{await verified();await loadProfil
 function subject(){return state?.role==='patient'?null:selected}
 function canRead(){return state?.role==='patient'?!!code:!!selected}
 const moduleItems=[['Lab','lab'],['PhenoAge','dna'],['BodyTrack','activity'],['Longeva','heart']];
-function home(){if(!state||!['doctor','patient'].includes(state.role))return login();const doctor=state.role==='doctor',host=el('div'),head=panel(''),hero=el('div','hero'),c=el('div');hero.append(icon(doctor?'stethoscope':'user'));c.append(el('h2','',doctor?'Panel médico':'Mi portal'),el('p','muted',doctor?'Acceso profesional verificado':'Cuenta autenticada'));if(!doctor)c.append(el('p','code',code||''));hero.append(c,button('Cerrar sesión',logout,'secondary'));head.append(hero);host.append(head);
+function home(){if(!state||!['doctor','patient'].includes(state.role))return login();if(state.role==='patient'&&!state.documentIdentityVerified)return provisionalHome(epoch);const doctor=state.role==='doctor',host=el('div'),head=panel(''),hero=el('div','hero'),c=el('div');hero.append(icon(doctor?'stethoscope':'user'));c.append(el('h2','',doctor?'Panel médico':'Mi portal'),el('p','muted',doctor?'Acceso profesional verificado':'Cuenta autenticada'));if(!doctor)c.append(el('p','code',code||''));hero.append(c,button('Cerrar sesión',logout,'secondary'));head.append(hero);host.append(head);
 const dash=el('div','dashboard'),side=panel(doctor?'Paciente seleccionado':'Mi perfil'),main=el('div');
 if(doctor){if(selected){value(side,'Código del paciente',selected);if(profile?.profile)value(side,'Nombre',profile.profile.name);side.append(button('Cambiar paciente',selectPatient,'block secondary'))}else{ text(side,'Selecciona un paciente autorizado.');side.append(button('Buscar paciente por código',selectPatient,'block'))}}
 else{if(profile?.profile){value(side,'Nombre',profile.profile.name);value(side,'Edad actual',ageAt(profile.profile.birth_date));value(side,'Historia clínica',profile.profile.document_number)}else text(side,profile?'Completa el registro inicial en Anamnesis.':'La ficha central todavía no está habilitada para esta cuenta.');side.append(button('Completar / actualizar Anamnesis',openAnamnesis,'block secondary'))}
