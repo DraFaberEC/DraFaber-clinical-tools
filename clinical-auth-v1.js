@@ -97,26 +97,49 @@ function documentFields(s,prefix){
  n.addEventListener('change',update);g.append(w,wc,wd);s.append(g);n.value='CEDULA';update();
  return {read:()=>validateDocument(doc.value,n.value,country.value),clear:()=>{doc.value=''}};
 }
+function declaredIdentity(data){
+ if(!data||!Number.isInteger(data.revision)||data.revision<0)throw Error('Identificación no disponible');
+ if(data.revision===0)return null;
+ if(data.status!=='declared'||!['CEDULA','PASAPORTE'].includes(data.document_kind)||!/^[A-Z]{2}$/.test(data.document_country)||!/^[A-Z0-9]{4}$/.test(data.document_last4))throw Error('Identificación no disponible');
+ return data;
+}
+function identitySummary(s,data){
+ if(!data){text(s,'Todavía no has registrado tu documento.');return}
+ value(s,'Documento registrado',(data.document_kind==='CEDULA'?'Cédula':'Pasaporte')+' · ••••••'+data.document_last4);
+ value(s,'País emisor',data.document_country);
+ text(s,'Datos declarados por el titular o personal autorizado. No equivalen a una verificación de identidad.');
+}
 async function provisionalHome(enterEpoch=epoch){
  if(state?.role!=='patient'||state.documentIdentityVerified)return home();
  const s=panel('Mi portal','entry');const hero=el('div','hero'),c=el('div');hero.append(icon('user'));c.append(el('h2','','Cuenta activa'),el('p','muted','Tu correo está confirmado.'));hero.append(c);s.append(hero);
- text(s,'Ya puedes entrar a tu cuenta. No necesitas aprobación para iniciar sesión ni para configurar tu identificación.');
- const st=el('div','record');text(st,'Consultando el estado de tu identificación…');s.append(st);
- s.append(grid([['Mi identificación','user',()=>identitySetup(epoch)],['Anamnesis','history',()=>provisionalUnavailable('Anamnesis'),'Guardado clínico pendiente'],['Mi perfil','user',()=>provisionalUnavailable('Mi perfil'),'Identificación pendiente']]));
- s.append(button('Actualizar estado',()=>work(async e=>{const fresh=await session.status();if(e===epoch)await route(fresh,e)}),'block secondary'),button('Cerrar sesión',logout,'block secondary'));statusBox(s);draw(s);
- try{const p=await rpc('faber_my_identity_request_status');if(enterEpoch!==epoch||!root.contains(s))return;st.replaceChildren();if(p?.status==='pending'){value(st,'Identificación','Documento recibido, pendiente de revisión');text(st,'Puedes seguir entrando a tu cuenta mientras se verifica el documento.')}else if(p?.status==='expired'){text(st,'Tu solicitud anterior caducó. Puedes actualizar la identificación.')}else if(p?.status==='approved'){text(st,'Identidad aprobada. Pulsa Actualizar estado para continuar.')}else if(p?.status==='review_required'){text(st,'La identificación requiere revisión profesional.')}else{text(st,'Completa tu identificación cuando puedas. No es necesario solicitar autorización para abrir tu cuenta.')}}catch{if(enterEpoch===epoch&&root.contains(s)){st.replaceChildren();text(st,'No se pudo consultar el estado de identificación. Tu cuenta sigue activa.');}}
+ text(s,'Registra tus datos una sola vez. No necesitas esperar aprobación para acceder a tu cuenta ni guardar tu identificación.');
+ const st=el('div','record');text(st,'Consultando tus datos…');s.append(st);
+ s.append(grid([['Mi identificación','user',()=>identitySetup(epoch)],['Anamnesis','history',()=>provisionalUnavailable('Anamnesis'),'Guardado clínico pendiente'],['Mi perfil','user',()=>identitySetup(epoch)]]));
+ s.append(button('Actualizar datos',()=>identitySetup(epoch),'block secondary'),button('Cerrar sesión',logout,'block secondary'));statusBox(s);draw(s);
+ try{const data=declaredIdentity(await rpc('faber_account_identity',{p_code:null}));if(enterEpoch!==epoch||!root.contains(s))return;st.replaceChildren();identitySummary(st,data);if(data)st.append(button('Editar identificación',()=>identitySetup(epoch),'secondary'));}catch{if(enterEpoch===epoch&&root.contains(s)){st.replaceChildren();text(st,'No se pudieron consultar los datos. Tu cuenta sigue activa.');}}
 }
-function provisionalUnavailable(title){const s=panel(title,'entry');s.append(nav(()=>provisionalHome(epoch)));text(s,'Tu cuenta ya está activa. La ficha clínica y sus evaluaciones permanecen restringidas hasta terminar las pruebas de seguridad y verificar tu identidad. No introduzcas todavía información clínica real.');s.append(button('Completar identificación',()=>identitySetup(epoch),'block'));draw(s)}
-async function identitySetup(enterEpoch=epoch){
- if(state?.role!=='patient'||state.documentIdentityVerified)return home();
- const s=panel('Mi identificación','entry');s.append(nav(()=>provisionalHome(epoch)));text(s,'Introduce tu cédula o pasaporte. Este paso no condiciona el inicio de sesión. El número se usa para solicitar la comprobación de identidad y evitar vincular expedientes de otras personas; no confirma por sí solo la titularidad. El servidor conserva una huella protegida del documento en la solicitud.');
- const f=documentFields(s,'patientIdentity');const output=el('div','record');output.hidden=true;
- const renderPending=(id,expires)=>{output.replaceChildren();value(output,'Identificación','Solicitud recibida');value(output,'Referencia',requestId(id));if(expires&&Number.isFinite(Date.parse(expires)))value(output,'Vigencia',new Date(expires).toLocaleString('es-EC'));text(output,'Tu cuenta sigue activa. La vinculación del expediente se verifica por separado.');output.hidden=false};
- s.append(button('Registrar documento',()=>work(async e=>{
-  await verified();const d=f.read();if(d.error)return statusText(d.error);
-  try{const id=requestId(await rpc('faber_identity_request',{p_doc:d.doc,p_kind:d.kind,p_country:d.country}));if(e!==epoch||!root.contains(s))return;onboardingDocument=d.kind==='PASAPORTE'&&/^DEMO[A-Z0-9]{1,16}$/.test(d.doc)?d.doc:null;f.clear();renderPending(id);statusText('Documento recibido. Puedes volver a tu portal sin esperar la revisión.')}catch{if(e===epoch&&root.contains(s))statusText('No se pudo registrar el documento. Revisa el número y el estado de tu cuenta; si ya tienes una solicitud, vuelve al portal.')}
- }),'block'),output,button('Continuar a mi portal',()=>provisionalHome(epoch),'block secondary'));statusBox(s);draw(s);
- try{const progress=await rpc('faber_my_identity_request_status');if(enterEpoch!==epoch||!root.contains(s))return;if(progress?.status==='pending')renderPending(progress.request_id,progress.expires_at);else if(progress?.status==='expired')statusText('La solicitud anterior caducó. Puedes registrar otra.')}catch{}
+function provisionalUnavailable(title){const s=panel(title,'entry');s.append(nav(()=>provisionalHome(epoch)));text(s,'Tu cuenta está activa. La ficha clínica y evaluaciones todavía están restringidas hasta completar las pruebas de seguridad. No introduzcas información clínica real.');s.append(button('Mi identificación',()=>identitySetup(epoch),'block'));draw(s)}
+async function identitySetup(enterEpoch=epoch,patientCode=null){
+ const doctor=state?.role==='doctor';
+ if(doctor?(!patientCode||patientCode!==selected):state?.role!=='patient'||patientCode!==null)return home();
+ const back=doctor?medicalChartScreen:home;
+ const s=panel(doctor?'Editar identificación declarada':'Mi identificación','entry');s.append(nav(back));text(s,'Registra o corrige tu documento sin solicitar aprobación. Los cambios quedan asociados a la misma cuenta. Para proteger tu privacidad solo se muestra la terminación del documento; esta declaración no vincula expedientes clínicos existentes.');
+ const current=el('div','record');text(current,'Consultando datos…');s.append(current);statusBox(s);draw(s);
+ let revision=0;
+ try{await verified();const data=declaredIdentity(await rpc('faber_account_identity',{p_code:patientCode}));if(enterEpoch!==epoch||!root.contains(s)||(doctor&&selected!==patientCode))return;
+ revision=data?.revision||0;current.replaceChildren();identitySummary(current,data);
+ const editor=el('div');editor.hidden=!!data;
+ const f=documentFields(editor,'patientIdentity');
+ const edit=button('Editar documento',()=>{editor.hidden=false;edit.hidden=true;statusText('Introduce el número correcto para sustituir la declaración anterior.');},'block secondary');edit.hidden=!data;
+ const submit=button(data?'Guardar cambios':'Registrar documento',()=>work(async e=>{
+  await verified();if(doctor&&selected!==patientCode)return;const d=f.read();if(d.error)return statusText(d.error);
+  let saved;try{saved=declaredIdentity(await rpc('faber_account_identity_save',{p_expected_revision:revision,p_doc:d.doc,p_kind:d.kind,p_country:d.country,p_code:patientCode}));}catch{if(e===epoch&&root.contains(s))statusText('No se pudo guardar. Vuelve a abrir la ficha para comprobar si hubo un cambio reciente.');return}
+  if(e!==epoch||!root.contains(s)||!saved||(doctor&&selected!==patientCode))return;
+  revision=saved.revision;f.clear();current.replaceChildren();identitySummary(current,saved);editor.hidden=true;edit.hidden=false;submit.textContent='Guardar cambios';statusText('Documento guardado. No necesitas esperar aprobación para acceder a tu cuenta.');
+ }),'block');
+ editor.append(submit);s.append(edit,editor,button(doctor?'Volver al expediente':'Continuar a mi portal',back,'block secondary'));
+ if(data){const kind=$('patientIdentityKind'),country=$('patientIdentityCountry');kind.value=data.document_kind;kind.dispatchEvent(new Event('change'));country.value=data.document_country}
+ }catch{if(enterEpoch===epoch&&root.contains(s)){current.replaceChildren();text(current,'No se pudo abrir la identificación.');statusText('Comprueba la sesión y vuelve a intentarlo.');}}
 }
 function reviewIdentity(){
  if(state?.role!=='doctor')return login();
@@ -149,7 +172,7 @@ function home(){if(!state||!['doctor','patient'].includes(state.role))return log
 const dash=el('div','dashboard'),side=panel(doctor?'Paciente seleccionado':'Mi perfil'),main=el('div');
 if(doctor){if(selected){value(side,'Código del paciente',selected);if(profile?.profile)value(side,'Nombre',profile.profile.name);side.append(button('Cambiar paciente',selectPatient,'block secondary'))}else{ text(side,'Selecciona un paciente autorizado.');side.append(button('Buscar paciente por código',selectPatient,'block'))}}
 else{if(profile?.profile){value(side,'Nombre',profile.profile.name);value(side,'Edad actual',ageAt(profile.profile.birth_date));value(side,'Historia clínica',profile.profile.document_number)}else text(side,profile?'Completa el registro inicial en Anamnesis.':'La ficha central todavía no está habilitada para esta cuenta.');side.append(button('Completar / actualizar Anamnesis',openAnamnesis,'block secondary'))}
-if(doctor){main.append(el('h2','sectiontitle','Gestión clínica'),grid([['Pacientes','users',selectPatient],['Historia clínica','history',medicalChart],['Imagenología','imaging',imaging],['Ecografía','scan',null,'Pendiente'],['Nuevos registros','plus',reviewIdentity],['Control de accesos','shield',access],['Agenda','calendar',null,'Pendiente'],['Tratamientos','pill',null,'Pendiente'],['Recetas','document',null,'Pendiente'],['Certificados','document',null,'Pendiente'],['Consentimientos','check',null,'Pendiente'],['Interconsultas','folder',null,'Pendiente'],['Protocolos','history',null,'Pendiente'],['Administración','settings',null,'Pendiente'],['Costos','cost',null,'Pendiente']]))}else{main.append(el('h2','sectiontitle','Mi salud'),grid([['Anamnesis','history',openAnamnesis,profile?.profile?'Actualizar ficha':'Completar ficha'],['Mi perfil','user',myProfile],['Mis autorizaciones','shield',patientCare],['Mis tratamientos','pill',null,'Pendiente'],['Mis documentos','folder',null,'Pendiente'],['Mis citas','calendar',null,'Pendiente'],['Mis indicaciones','document',null,'Pendiente']]))}
+if(doctor){main.append(el('h2','sectiontitle','Gestión clínica'),grid([['Pacientes','users',selectPatient],['Historia clínica','history',medicalChart],['Imagenología','imaging',imaging],['Ecografía','scan',null,'Pendiente'],['Nuevos registros','plus',reviewIdentity],['Control de accesos','shield',access],['Agenda','calendar',null,'Pendiente'],['Tratamientos','pill',null,'Pendiente'],['Recetas','document',null,'Pendiente'],['Certificados','document',null,'Pendiente'],['Consentimientos','check',null,'Pendiente'],['Interconsultas','folder',null,'Pendiente'],['Protocolos','history',null,'Pendiente'],['Administración','settings',null,'Pendiente'],['Costos','cost',null,'Pendiente']]))}else{main.append(el('h2','sectiontitle','Mi salud'),grid([['Anamnesis','history',openAnamnesis,profile?.profile?'Actualizar ficha':'Completar ficha'],['Mi perfil','user',myProfile],['Mi identificación','user',()=>identitySetup(epoch)],['Mis autorizaciones','shield',patientCare],['Mis tratamientos','pill',null,'Pendiente'],['Mis documentos','folder',null,'Pendiente'],['Mis citas','calendar',null,'Pendiente'],['Mis indicaciones','document',null,'Pendiente']]))}
 main.append(el('h2','sectiontitle','Evaluaciones'),grid(moduleItems.map(([n,i])=>[n,i,()=>openModule(n)])));dash.append(side,main);host.append(dash);statusBox(host);draw(host)}
 function selectPatient(){
  if(state?.role!=='doctor')return home();
@@ -186,7 +209,7 @@ function profileSections(parent,p,patientCode){
 function myProfile(){return work(async e=>{await verified();if(state?.role!=='patient')return;await loadProfile(null,e);if(e!==epoch)return;const s=panel('Mi perfil');s.append(nav(home));if(profile?.profile){profileSections(s,profile.profile,profile.code);s.append(button('Actualizar Anamnesis',openAnamnesis,'block'),button('Ver versiones de mi ficha',()=>profileHistory(null),'block secondary'))}else{text(s,'Ficha pendiente o aún no habilitada para esta cuenta.');s.append(button('Completar Anamnesis',openAnamnesis,'block'))}statusBox(s);draw(s)})}
 function medicalChart(){if(state?.role!=='doctor')return home();if(!selected)return selectPatient();return work(async e=>{await verified();const c=selected;await clinical.timeline(c);if(e!==epoch||selected!==c)return;await loadProfile(c,e);if(e===epoch&&selected===c)medicalChartScreen()})}
 function medicalChartScreen(){
- if(state?.role!=='doctor'||!selected)return home();const s=panel('Historia clínica');s.append(nav(home));value(s,'Código único',selected);s.append(button('Cambiar paciente',selectPatient,'block secondary'));
+ if(state?.role!=='doctor'||!selected)return home();const s=panel('Historia clínica');s.append(nav(home));value(s,'Código único',selected);s.append(button('Cambiar paciente',selectPatient,'block secondary'),button('Editar identificación declarada',()=>identitySetup(epoch,selected),'block secondary'));
  if(profile?.code===selected&&profile.profile){value(s,'Paciente',profile.profile.name);s.append(button('Consultar Anamnesis',medicalAnamnesis,'block'),button('Historial de versiones de Anamnesis',()=>profileHistory(selected),'block secondary'))}else{text(s,'Anamnesis pendiente o aún no habilitada para este expediente.');s.append(button('Consultar Anamnesis',medicalAnamnesis,'block secondary'))}
  s.append(el('h3','sectiontitle','Evaluaciones'),grid(moduleItems.map(([n,i])=>[n,i,()=>openModule(n)])),button('Ver cronología de evaluaciones',()=>openModule('Historia clínica'),'block secondary'));text(s,'Ficha inicial y evaluaciones. El registro de nuevas consultas y evolución médica no está desarrollado todavía.');statusBox(s);draw(s);
 }
