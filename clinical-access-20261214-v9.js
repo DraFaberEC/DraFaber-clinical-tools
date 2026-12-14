@@ -2,7 +2,7 @@
 import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm';
 import {createSessionBridge} from './lib/session-bridge-v1.js?v=signup4';
 import {createClinicalBridge} from './lib/clinical-bridge-v1.js';
-import {pilotContext,labInputs,formUrl,patientPilotContext,pilotBodyRows} from './lib/form-context-pilot-v1.js?v=labupload2';
+import {pilotContext,labInputs,formUrl,patientPilotContext,pilotBodyRows} from './lib/form-context-pilot-v1.js?v=labscan3';
 const client=createClient('https://dbwjwmbfhrxnnbvcpaum.supabase.co','sb_publishable_hVvh0EBzAgKvxs4wDespzA_6nCNcjrx',{auth:{persistSession:false,autoRefreshToken:true,detectSessionInUrl:false,flowType:'pkce'}});
 const session=createSessionBridge(client),clinical=createClinicalBridge(client);
 const root=document.getElementById('app');
