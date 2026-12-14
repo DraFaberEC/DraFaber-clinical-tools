@@ -200,6 +200,14 @@ jobs:
                 assert.equal(await app.locator('#fileb').evaluate(n=>n.files.length),1);
                 assert.equal(await app.locator('#dateb').inputValue(),'');
                 assert.equal(await app.locator('#retryb').isVisible(),true);
+                const scanFixture=['FECHA REPORTE: 10/DIC/26','*** EXAMEN BIOMETRIA HEMATICA','Hemoglobina 13.8 g/100','Hematies 4.51 millones/mm3','Hematocrito 41.5 x ciento','Vol. Corp. Med. 91.0 micras 3','Hb.Corp.Med. 30.6 mmcg','Conc.Hb.Cop.Med. 33.2 x ciento','Leucocitos 6,400.00 x mm3','RELATIVO (%) ABSOLUTA x mm3','N. Segmentados : 55.00 3,520.00','Monocitos : 5.00 320.00','Linfocitos : 40.00 2,560.00','*** EXAMEN HEMATOLOGICO','Plaquetas 215.000 x mm3 150 - 400 Mil','*** EXAMEN BIOQUIMICOS ESPECIALES','Hemoglobina Glicosilada Total *5.20 $ 3.8 - 5.8','*** EXAMEN ENZIMAS',"GOT *25.00 U/L(37'C) HASTA 35",'Gamma GT 31.00 1U/L(370C) HASTA 50','*** EXAMEN BIOQUIMICOS','Glicemia 93.00 mg/dL. 70-110','HDL Colesterol 51.20 mg./dl. H 35-55 M 45-65','LDL Colesterol 90.10 mg./dl. 65 - 150','*** EXAMEN ORINA','COLOR AMARILLO','GLUCOSA ++','SEDIMENTO : ESCASAS CELULAS PAVIMENTOSAS,','LEUCOCITOS 2 - 4 X CAMPO,','BACTERIAS +.','LABORATORIO AGRADECE SU VISITA.'].join('\n');
+                const detected=await app.locator('body').evaluate((_,t)=>({result:detect(t),date:examDate(t)}),scanFixture);
+                assert.equal(detected.date.date,'2026-12-10');
+                for(const [key,val] of Object.entries({hb:'13.8',rbc:'4.51',hct:'41.5',mcv:'91',mch:'30.6',mchc:'33.2',wbc:'6.4',neut:'55',p12:'5',lymph:'40',plt:'215',a1c:'5.2',ast:'25',ggt:'31',glucose:'93',hdl:'51.2',ldl:'90.1'}))assert.equal(detected.result.hits[key]?.v,val,key);
+                assert.ok(detected.result.hits.p54.v.includes('Glucosa: ++'));
+                assert.ok(detected.result.err.a1c);
+                assert.ok(detected.result.err.ggt);
+                console.log('Scanned laboratory abbreviations and OCR normalization: PASS');
                 console.log('FaberLab file retention, exam date and report generation: PASS');
               }
               if(name==='BodyTrack'){
