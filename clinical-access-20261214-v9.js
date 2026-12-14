@@ -437,18 +437,77 @@ function patientModule(n){
  if(state?.role!=='patient'||!Object.hasOwn(patientModuleLabels,n)||!patientReady)return home();
  return launchPatientTrial(n);
 }
+// Keep the actual account identity in Clinical, outside the OCR iframe.
+function centralLabReport(message,record){
+ const p=record.personal,b=message.dates?.b,a=message.dates?.a||null,age=ageAt(p.birth_date,b);
+ if(!Number.isInteger(age)||age<18||age!==message.age||a&&(a>b||ageAt(p.birth_date,a)===null)||typeof message.html!=='string'||message.html.length>4500000||typeof message.css!=='string'||message.css.length>150000||/[<>]/.test(message.css.replace(/\/\*[\s\S]*?\*\//g,'')))throw Error('Informe inválido');
+ const t=document.createElement('template');t.innerHTML=message.html;
+ const tags=new Set('div section article header footer h1 h2 h3 h4 p span small b strong i em u br hr img table thead tbody tfoot tr th td ul ol li details summary svg g path circle rect ellipse line polyline polygon text tspan defs lineargradient radialgradient stop title desc'.split(' '));
+ const attrs=new Set('class id style title alt colspan rowspan open width height viewbox xmlns x y x1 y1 x2 y2 cx cy r rx ry d points fill stroke stroke-width stroke-linecap stroke-linejoin stroke-dasharray opacity transform font-size font-weight text-anchor dominant-baseline offset stop-color stop-opacity preserveaspectratio data-clinical-identity'.split(' '));
+ for(const node of [...t.content.querySelectorAll('*')]){
+  if(!tags.has(node.localName.toLowerCase())){node.remove();continue}
+  for(const at of [...node.attributes]){const k=at.name.toLowerCase();if(k==='src'&&node.localName==='img'&&/^data:image\/(?:png|jpeg|webp|gif);base64,[a-z0-9+/=\s]+$/i.test(at.value))continue;if(!attrs.has(k)||k==='style'&&/url\s*\(|@import|expression\s*\(/i.test(at.value))node.removeAttribute(at.name)}
+ }
+ const slot=k=>{const nodes=t.content.querySelectorAll('[data-clinical-identity="'+k+'"]');if(nodes.length!==1)throw Error('Identidad no disponible en el informe');return nodes[0]};
+ const name=p.first_names.trim()+' '+p.last_names.trim(),gender=p.gender.trim()||'No informado',sex=({f:'Femenino',m:'Masculino',other:'Otro / intersexual',unknown:'No informado'})[p.sex]||'No informado';
+ const fmt=d=>d.split('-').reverse().join('/');
+ slot('name').textContent=name+' · '+age+' años · Género: '+gender;
+ slot('code').textContent='Código único: '+record.code;
+ const details=slot('details');details.textContent='Sexo biológico: '+sex+' · Nacimiento: '+fmt(p.birth_date);details.append(document.createElement('br'),document.createTextNode((a?'Anterior: '+fmt(a)+' · ':'')+'Fecha del examen/reporte: '+fmt(b)));
+ const trial=el('p','notice','PRUEBA / SIMULACIÓN · Los resultados de ejemplo no acreditan que pertenezcan al titular de esta cuenta. No utilizar como informe clínico ni incorporar al expediente.');
+ details.after(trial);
+ const label=t.content.querySelector('.hero>small');if(label)label.textContent='FABER LAB · INFORME DE PRUEBA';
+ const css=message.css.replace(/</g,'');
+ return '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data:; style-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'"><title>FaberLab · Informe de prueba</title><style>'+css+'</style></head><body><main><article class="report" id="report">'+t.innerHTML+'</article></main></body></html>';
+}
 function launchPatientTrial(n){return work(async e=>{
  if(state?.role!=='patient'||!Object.hasOwn(patientModuleLabels,n))return;
  if(!patientReady)return home();const gate=await patientStage();if(e!==epoch)return;if(gate.stage!==3)return patientEntry(e);const payload=await patientTrialContext(n,e);if(e!==epoch)return;const ctx=payload.context;
  const s=el('section','patient-app-shell');const bar=el('div','patient-app-bar');bar.append(button('Cerrar y volver',home,'secondary'));if(state.documentIdentityVerified&&canRead())bar.append(button('Mi historial',()=>openModule(n),'secondary'));bar.append(el('small','patient-app-notice','Modo de prueba · No introduzcas datos reales.'));s.append(bar);
  const status=el('p','patient-app-status','Abriendo herramienta…');status.setAttribute('role','status');s.append(status);
  const frame=el('iframe','embedded-tool');frame.title=n+' · evaluación del paciente';frame.setAttribute('sandbox','allow-scripts allow-modals allow-downloads');frame.setAttribute('referrerpolicy','no-referrer');
- let sent=false,ack=false;
- const cleanup=()=>window.removeEventListener('message',receive);
- const receive=event=>{if(!frame.isConnected||e!==epoch){cleanup();return}if(event.source!==frame.contentWindow||event.origin!=='null'||event.data?.type!=='faber-form-pilot-ready-v1'||event.data.module!==n)return;ack=true;status.textContent='';status.hidden=true;cleanup()};
+ let sent=false,ack=false,reportRequest=null,reportAccount=null,preview=null;
+ const clearPreview=()=>{if(preview){preview.remove();preview=null}reportControls.hidden=true;frame.style.display='';};
+ const reportControls=el('div','patient-app-bar');reportControls.hidden=true;
+ const printBtn=button('Imprimir / guardar PDF',()=>{try{preview?.contentWindow?.focus();preview?.contentWindow?.print()}catch{status.hidden=false;status.textContent='No se pudo abrir la impresión desde este navegador.'}},'secondary');printBtn.disabled=true;
+ reportControls.append(button('Volver al análisis',clearPreview,'secondary'),printBtn);
+ s.append(reportControls);
+ const cleanup=()=>{window.removeEventListener('message',receive);reportAccount=null;reportRequest=null};
+ const receive=async event=>{
+  if(!frame.isConnected||e!==epoch){cleanup();return}
+  if(event.source!==frame.contentWindow||event.origin!=='null')return;
+  const m=event.data;
+  if(m?.type==='faber-form-pilot-ready-v1'&&m.module===n){ack=true;status.textContent='';status.hidden=true;if(n!=='Lab')cleanup();return}
+  if(n!=='Lab'||!ack)return;
+  if(m?.type==='faber-lab-report-invalidated-v1'){reportRequest=null;reportAccount=null;clearPreview();return}
+  if(m?.type==='faber-lab-age-request-v1'){
+   if(!Number.isSafeInteger(m.request)||m.request<1||typeof m.b!=='string'||m.a!==null&&typeof m.a!=='string')return;
+   const request={id:m.request,a:m.a,b:m.b};reportRequest=request;reportAccount=null;clearPreview();
+   try{
+    const fresh=await patientStage();if(e!==epoch||!frame.isConnected||reportRequest!==request)return;
+    if(fresh.stage!==3||fresh.personal.code!==gate.personal.code)throw Error('Cuenta no disponible');
+    const p=fresh.personal.personal,ageB=ageAt(p.birth_date,m.b),ageA=m.a?ageAt(p.birth_date,m.a):null;
+    if(!Number.isInteger(ageB)||m.a&&(!Number.isInteger(ageA)||m.a>m.b))throw Error('Fecha inválida');
+    reportAccount=fresh.personal;
+    frame.contentWindow.postMessage({type:'faber-lab-age-response-v1',request:m.request,ageA,ageB,sex:['f','m'].includes(p.sex)?p.sex:'unknown'},'*');
+   }catch{if(frame.isConnected&&reportRequest===request)frame.contentWindow.postMessage({type:'faber-lab-age-response-v1',request:m.request,ageA:null,ageB:null,sex:'unknown'},'*')}
+   return;
+  }
+  if(m?.type==='faber-lab-report-v1'&&reportAccount&&reportRequest&&m.request===reportRequest.id&&m.dates?.a===reportRequest.a&&m.dates?.b===reportRequest.b){
+   const request=reportRequest;
+   try{
+    const fresh=await patientStage();if(e!==epoch||!frame.isConnected||reportRequest!==request)return;
+    if(fresh.stage!==3||fresh.personal.code!==reportAccount.code||fresh.personal.revision!==reportAccount.revision)throw Error('Perfil actualizado; genera nuevamente el análisis.');
+    const html=centralLabReport(m,fresh.personal);
+    clearPreview();preview=el('iframe','embedded-tool');preview.title='Informe FaberLab · perfil de Clinical';preview.setAttribute('sandbox','allow-same-origin allow-modals');preview.setAttribute('referrerpolicy','no-referrer');
+    printBtn.disabled=true;const currentPreview=preview;preview.addEventListener('load',()=>{if(preview===currentPreview)printBtn.disabled=false},{once:true});
+    preview.srcdoc=html;frame.style.display='none';reportControls.hidden=false;status.hidden=true;s.append(preview);
+   }catch{if(frame.isConnected&&reportRequest===request){status.hidden=false;status.textContent='No se pudo preparar el informe con tu perfil. Genera nuevamente el análisis.'}}
+  }
+ };
  window.addEventListener('message',receive);
- frame.addEventListener('load',async()=>{if(sent||!frame.isConnected||e!==epoch)return;sent=true;try{await verified();if(!frame.isConnected||e!==epoch)return;frame.contentWindow.postMessage({type:'faber-form-pilot-v1',context:ctx,lab:null,body:payload.body},'*');if(!ack)status.textContent='Abriendo herramienta…'}catch{status.textContent='No se pudo confirmar la sesión. Vuelve al portal.';cleanup()}});
- setTimeout(()=>{if(frame.isConnected&&e===epoch&&!ack)status.textContent='Si el formulario no termina de abrir, vuelve al portal y reintenta.';cleanup()},18000);
+ frame.addEventListener('load',async()=>{if(sent||!frame.isConnected||e!==epoch)return;sent=true;try{await verified();if(!frame.isConnected||e!==epoch)return;frame.contentWindow.postMessage({type:'faber-form-pilot-v1',context:ctx,lab:null,body:payload.body,reportMode:n==='Lab'?'central-account-v1':null},'*');if(!ack)status.textContent='Abriendo herramienta…'}catch{status.textContent='No se pudo confirmar la sesión. Vuelve al portal.';cleanup()}});
+ setTimeout(()=>{if(frame.isConnected&&e===epoch&&!ack){status.textContent='Si el formulario no termina de abrir, vuelve al portal y reintenta.';cleanup()}else if(!frame.isConnected||e!==epoch)cleanup()},18000);const observer=new MutationObserver(()=>{if(!frame.isConnected){cleanup();observer.disconnect()}});observer.observe(root,{childList:true,subtree:true});
  frame.src=formUrl(n);s.append(frame);draw(s)
 })}
 const historyLabels=Object.freeze({Lab:'Exámenes de laboratorio',PhenoAge:'Edad fenotípica',BodyTrack:'Composición corporal',Longeva:'Evaluaciones de longevidad'});
