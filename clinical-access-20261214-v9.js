@@ -2,7 +2,7 @@
 import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm';
 import {createSessionBridge} from './lib/session-bridge-v1.js?v=signup4';
 import {createClinicalBridge} from './lib/clinical-bridge-v1.js';
-import {pilotContext,labInputs,formUrl,patientPilotContext,pilotBodyRows} from './lib/form-context-pilot-v1.js?v=labprofile4';
+import {pilotContext,labInputs,formUrl,patientPilotContext,pilotBodyRows} from './lib/form-context-pilot-v1.js?v=labprofile5';
 const client=createClient('https://dbwjwmbfhrxnnbvcpaum.supabase.co','sb_publishable_hVvh0EBzAgKvxs4wDespzA_6nCNcjrx',{auth:{persistSession:false,autoRefreshToken:true,detectSessionInUrl:false,flowType:'pkce'}});
 const session=createSessionBridge(client),clinical=createClinicalBridge(client);
 const root=document.getElementById('app');
@@ -440,7 +440,7 @@ function patientModule(n){
 // Keep the actual account identity in Clinical, outside the OCR iframe.
 function centralLabReport(message,record){
  const p=record.personal,b=message.dates?.b,a=message.dates?.a||null,age=ageAt(p.birth_date,b);
- if(!Number.isInteger(age)||age<18||age!==message.age||a&&(a>b||ageAt(p.birth_date,a)===null)||typeof message.html!=='string'||message.html.length>4500000||typeof message.css!=='string'||message.css.length>150000||/[<>]/.test(message.css.replace(/\/\*[\s\S]*?\*\//g,'')))throw Error('Informe inválido');
+ if(!Number.isInteger(age)||age<18||age!==message.age||a&&(a>b||ageAt(p.birth_date,a)===null)||typeof message.html!=='string'||message.html.length>4500000||typeof message.css!=='string'||message.css.length>150000||/<\//i.test(message.css)||/@import\b/i.test(message.css))throw Error('Informe inválido');
  const t=document.createElement('template');t.innerHTML=message.html;
  const tags=new Set('div section article header footer h1 h2 h3 h4 p span small b strong i em u br hr img table thead tbody tfoot tr th td ul ol li details summary svg g path circle rect ellipse line polyline polygon text tspan defs lineargradient radialgradient stop title desc'.split(' '));
  const attrs=new Set('class id style title alt colspan rowspan open width height viewbox xmlns x y x1 y1 x2 y2 cx cy r rx ry d points fill stroke stroke-width stroke-linecap stroke-linejoin stroke-dasharray opacity transform font-size font-weight text-anchor dominant-baseline offset stop-color stop-opacity preserveaspectratio data-clinical-identity'.split(' '));
@@ -457,7 +457,8 @@ function centralLabReport(message,record){
  const trial=el('p','notice','PRUEBA / SIMULACIÓN · Los resultados de ejemplo no acreditan que pertenezcan al titular de esta cuenta. No utilizar como informe clínico ni incorporar al expediente.');
  details.after(trial);
  const label=t.content.querySelector('.hero>small');if(label)label.textContent='FABER LAB · INFORME DE PRUEBA';
- const css=message.css.replace(/</g,'');
+ // The child-combinator (>) is a valid CSS selector. Escape only literal HTML tag starts.
+ const css=message.css.replace(/</g,'\\3c ');
  return '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data:; style-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'"><title>FaberLab · Informe de prueba</title><style>'+css+'</style></head><body><main><article class="report" id="report">'+t.innerHTML+'</article></main></body></html>';
 }
 function launchPatientTrial(n){return work(async e=>{
@@ -486,7 +487,7 @@ function launchPatientTrial(n){return work(async e=>{
    try{
     const fresh=await patientStage();if(e!==epoch||!frame.isConnected||reportRequest!==request)return;
     if(fresh.stage!==3||fresh.personal.code!==gate.personal.code)throw Error('Cuenta no disponible');
-    const p=fresh.personal.personal,ageB=ageAt(p.birth_date,m.b),ageA=m.a?ageAt(p.birth_date,m.a):null;
+    const validDate=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(+new Date(d+'T00:00:00Z'))&&new Date(d+'T00:00:00Z').toISOString().slice(0,10)===d&&d<=today();if(!validDate(m.b)||m.a&&!validDate(m.a))throw Error('Fecha inválida');const p=fresh.personal.personal,ageB=ageAt(p.birth_date,m.b),ageA=m.a?ageAt(p.birth_date,m.a):null;
     if(!Number.isInteger(ageB)||m.a&&(!Number.isInteger(ageA)||m.a>m.b))throw Error('Fecha inválida');
     reportAccount=fresh.personal;
     frame.contentWindow.postMessage({type:'faber-lab-age-response-v1',request:m.request,ageA,ageB,sex:['f','m'].includes(p.sex)?p.sex:'unknown'},'*');
@@ -501,8 +502,8 @@ function launchPatientTrial(n){return work(async e=>{
     const html=centralLabReport(m,fresh.personal);
     clearPreview();preview=el('iframe','embedded-tool');preview.title='Informe FaberLab · perfil de Clinical';preview.setAttribute('sandbox','allow-same-origin allow-modals');preview.setAttribute('referrerpolicy','no-referrer');
     printBtn.disabled=true;const currentPreview=preview;preview.addEventListener('load',()=>{if(preview===currentPreview)printBtn.disabled=false},{once:true});
-    preview.srcdoc=html;frame.style.display='none';reportControls.hidden=false;status.hidden=true;s.append(preview);
-   }catch{if(frame.isConnected&&reportRequest===request){status.hidden=false;status.textContent='No se pudo preparar el informe con tu perfil. Genera nuevamente el análisis.'}}
+    preview.srcdoc=html;frame.style.display='none';reportControls.hidden=false;status.hidden=true;s.append(preview);frame.contentWindow.postMessage({type:'faber-lab-report-status-v1',request:request.id,ok:true},'*');
+   }catch{if(frame.isConnected&&reportRequest===request){status.hidden=false;status.textContent='No se pudo preparar el informe con tu perfil. Genera nuevamente el análisis.';frame.contentWindow.postMessage({type:'faber-lab-report-status-v1',request:request.id,ok:false},'*')}}
   }
  };
  window.addEventListener('message',receive);
