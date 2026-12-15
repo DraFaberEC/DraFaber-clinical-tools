@@ -119,6 +119,7 @@ jobs:
             const {readFile}=await import('node:fs/promises');
             await page.route('**/acceso-clinical.html*',async route=>route.fulfill({body:await readFile(process.env.GITHUB_WORKSPACE+'/acceso-clinical.html','utf8'),contentType:'text/html'}));
             await page.route('**/clinical-portal-v1.css*',async route=>route.fulfill({body:await readFile(process.env.GITHUB_WORKSPACE+'/clinical-portal-v1.css','utf8'),contentType:'text/css'}));
+            await page.route('**/faber-lab-report-v1.css*',async route=>route.fulfill({body:await readFile(process.env.GITHUB_WORKSPACE+'/faber-lab-report-v1.css','utf8'),contentType:'text/css'}));
             await page.route('**/clinical-access-20261214-v9.js*',async route=>{
               const source=await readFile(process.env.GITHUB_WORKSPACE+'/clinical-access-20261214-v9.js','utf8');
               const replaced=source.replace(/import \{createClient\} from '[^']+';/,mock);
@@ -186,6 +187,8 @@ jobs:
                 await app.getByRole('button',{name:'Iniciar análisis →',exact:true}).click();
                 assert.equal(await app.locator('#gender').isVisible(),false);
                 assert.equal(await app.locator('#sex').isVisible(),false);
+                assert.equal(await app.locator('#fastA').isVisible(),false);
+                assert.ok(await app.locator('#uploads').evaluate(n=>Math.abs(n.clientWidth-n.firstElementChild.getBoundingClientRect().width)<3),'Single upload must occupy full width');
                 const stream='BT /F1 12 Tf 50 760 Td (Fecha de toma: 10/12/2026) Tj 0 -22 Td (Glucosa 95 mg/dL 70-99) Tj 0 -22 Td (Hemoglobina 13 g/dL 12-16) Tj ET';
                 const objects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>','<< /Length '+Buffer.byteLength(stream)+' >>\nstream\n'+stream+'\nendstream'];
                 let pdf='%PDF-1.4\n',offsets=[0];for(const [i,obj] of objects.entries()){offsets.push(Buffer.byteLength(pdf));pdf+=(i+1)+' 0 obj\n'+obj+'\nendobj\n'}const start=Buffer.byteLength(pdf);pdf+='xref\n0 6\n0000000000 65535 f \n';for(const o of offsets.slice(1))pdf+=String(o).padStart(10,'0')+' 00000 n \n';pdf+='trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n'+start+'\n%%EOF\n';
@@ -197,6 +200,18 @@ jobs:
                 await app.getByRole('button',{name:'Generar análisis',exact:true}).click();
                 const preview=page.frameLocator('iframe[title="Informe FaberLab · perfil de Clinical"]');
                 await preview.locator('#report .hero').waitFor({state:'visible',timeout:30000});
+                await page.getByRole('button',{name:'Imprimir / guardar PDF',exact:true}).waitFor({state:'visible'});
+                await page.waitForFunction(()=>[...document.querySelectorAll('button')].some(b=>b.textContent==='Imprimir / guardar PDF'&&!b.disabled));
+                const visual=await preview.locator('#report').evaluate(n=>{const view=n.ownerDocument.defaultView;const style=x=>view.getComputedStyle(x);return {hero:style(n.querySelector('.hero')).backgroundColor,stats:style(n.querySelector('.stats')).display,bar:style(n.querySelector('.meter span')).backgroundColor,font:style(n).fontFamily,overflow:n.ownerDocument.documentElement.scrollWidth>view.innerWidth+2}});
+                assert.equal(visual.hero,'rgb(18, 60, 67)');
+                assert.equal(visual.stats,'grid');
+                assert.notEqual(visual.bar,'rgba(0, 0, 0, 0)');
+                assert.match(visual.font,/system-ui/);
+                assert.equal(visual.overflow,false);
+                await page.emulateMedia({media:'print'});
+                assert.equal(await preview.locator('#report .stats').evaluate(n=>getComputedStyle(n).display),'grid');
+                assert.equal(await preview.locator('#report .hero').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(18, 60, 67)');
+                await page.emulateMedia({media:'screen'});
                 const hero=await preview.locator('#report .hero').innerText();
                 assert.match(hero,/Paciente Prueba · 32 años · Género: Mujer/);
                 assert.match(hero,/FAB-R-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/);
