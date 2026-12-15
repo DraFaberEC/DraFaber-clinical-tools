@@ -2,7 +2,7 @@
 import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm';
 import {createSessionBridge} from './lib/session-bridge-v1.js?v=signup4';
 import {createClinicalBridge} from './lib/clinical-bridge-v1.js';
-import {pilotContext,labInputs,formUrl,patientPilotContext,pilotBodyRows} from './lib/form-context-pilot-v1.js?v=labprofile5';
+import {pilotContext,labInputs,formUrl,patientPilotContext,pilotBodyRows} from './lib/form-context-pilot-v1.js?v=labstyle6';
 const client=createClient('https://dbwjwmbfhrxnnbvcpaum.supabase.co','sb_publishable_hVvh0EBzAgKvxs4wDespzA_6nCNcjrx',{auth:{persistSession:false,autoRefreshToken:true,detectSessionInUrl:false,flowType:'pkce'}});
 const session=createSessionBridge(client),clinical=createClinicalBridge(client);
 const root=document.getElementById('app');
@@ -443,10 +443,11 @@ function centralLabReport(message,record){
  if(!Number.isInteger(age)||age<18||age!==message.age||a&&(a>b||ageAt(p.birth_date,a)===null)||typeof message.html!=='string'||message.html.length>4500000||typeof message.css!=='string'||message.css.length>150000||/<\//i.test(message.css)||/@import\b/i.test(message.css))throw Error('Informe inválido');
  const t=document.createElement('template');t.innerHTML=message.html;
  const tags=new Set('div section article header footer h1 h2 h3 h4 p span small b strong i em u br hr img table thead tbody tfoot tr th td ul ol li details summary svg g path circle rect ellipse line polyline polygon text tspan defs lineargradient radialgradient stop title desc'.split(' '));
- const attrs=new Set('class id style title alt colspan rowspan open width height viewbox xmlns x y x1 y1 x2 y2 cx cy r rx ry d points fill stroke stroke-width stroke-linecap stroke-linejoin stroke-dasharray opacity transform font-size font-weight text-anchor dominant-baseline offset stop-color stop-opacity preserveaspectratio data-clinical-identity'.split(' '));
+ const attrs=new Set('class id style title alt role aria-label colspan rowspan open width height viewbox xmlns x y x1 y1 x2 y2 cx cy r rx ry d points fill stroke stroke-width stroke-linecap stroke-linejoin stroke-dasharray opacity transform font-size font-weight text-anchor dominant-baseline offset stop-color stop-opacity preserveaspectratio data-clinical-identity'.split(' '));
  for(const node of [...t.content.querySelectorAll('*')]){
   if(!tags.has(node.localName.toLowerCase())){node.remove();continue}
   for(const at of [...node.attributes]){const k=at.name.toLowerCase();if(k==='src'&&node.localName==='img'&&/^data:image\/(?:png|jpeg|webp|gif);base64,[a-z0-9+/=\s]+$/i.test(at.value))continue;if(!attrs.has(k)||k==='style'&&/url\s*\(|@import|expression\s*\(/i.test(at.value))node.removeAttribute(at.name)}
+  if(node.hasAttribute('style')){node.setAttribute('data-clinical-style',node.getAttribute('style'));node.removeAttribute('style')}
  }
  const slot=k=>{const nodes=t.content.querySelectorAll('[data-clinical-identity="'+k+'"]');if(nodes.length!==1)throw Error('Identidad no disponible en el informe');return nodes[0]};
  const name=p.first_names.trim()+' '+p.last_names.trim(),gender=p.gender.trim()||'No informado',sex=({f:'Femenino',m:'Masculino',other:'Otro / intersexual',unknown:'No informado'})[p.sex]||'No informado';
@@ -454,13 +455,25 @@ function centralLabReport(message,record){
  slot('name').textContent=name+' · '+age+' años · Género: '+gender;
  slot('code').textContent='Código único: '+record.code;
  const details=slot('details');details.textContent='Sexo biológico: '+sex+' · Nacimiento: '+fmt(p.birth_date);details.append(document.createElement('br'),document.createTextNode((a?'Anterior: '+fmt(a)+' · ':'')+'Fecha del examen/reporte: '+fmt(b)));
- const trial=el('p','notice','PRUEBA / SIMULACIÓN · Los resultados de ejemplo no acreditan que pertenezcan al titular de esta cuenta. No utilizar como informe clínico ni incorporar al expediente.');
+ const trial=el('p','notice clinical-test-notice','PRUEBA / SIMULACIÓN · Los resultados de ejemplo no acreditan que pertenezcan al titular de esta cuenta. No utilizar como informe clínico ni incorporar al expediente.');
  details.after(trial);
  const label=t.content.querySelector('.hero>small');if(label)label.textContent='FABER LAB · INFORME DE PRUEBA';
- // The child-combinator (>) is a valid CSS selector. Escape only literal HTML tag starts.
- const css=message.css.replace(/</g,'\\3c ');
- return '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data:; style-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'"><title>FaberLab · Informe de prueba</title><style>'+css+'</style></head><body><main><article class="report" id="report">'+t.innerHTML+'</article></main></body></html>';
+ // srcdoc inherits Clinical's CSP, which deliberately blocks inline styles.
+ // Use the approved static same-origin stylesheet; apply dynamic chart styles via CSSOM.
+ return '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data:; style-src \'self\'; base-uri \'none\'; form-action \'none\'; object-src \'none\'"><title>FaberLab · Informe de prueba</title><link rel="stylesheet" href="https://drafaberec.github.io/DraFaber-clinical-tools/faber-lab-report-v1.css?v=1"></head><body><main><article class="report" id="report">'+t.innerHTML+'</article></main></body></html>';
 }
+function restoreLabReportStyles(doc){
+ const allowed=new Set(['color','background','background-color','width','height','left','font-size','margin','margin-top','border-radius','overflow','display','break-inside','grid-template-columns']);
+ for(const node of doc.querySelectorAll('[data-clinical-style]')){
+  for(const decl of (node.getAttribute('data-clinical-style')||'').split(';')){
+   const i=decl.indexOf(':');if(i<1)continue;const key=decl.slice(0,i).trim().toLowerCase(),value=decl.slice(i+1).trim();
+   if(!allowed.has(key)||value.length>180||!/^[a-z0-9#.,%()\s+-]+$/i.test(value)||/url|expression|attr\s*\(/i.test(value))continue;
+   node.style.setProperty(key,value);
+  }
+  node.removeAttribute('data-clinical-style');
+ }
+}
+
 function launchPatientTrial(n){return work(async e=>{
  if(state?.role!=='patient'||!Object.hasOwn(patientModuleLabels,n))return;
  if(!patientReady)return home();const gate=await patientStage();if(e!==epoch)return;if(gate.stage!==3)return patientEntry(e);const payload=await patientTrialContext(n,e);if(e!==epoch)return;const ctx=payload.context;
@@ -501,8 +514,12 @@ function launchPatientTrial(n){return work(async e=>{
     if(fresh.stage!==3||fresh.personal.code!==reportAccount.code||fresh.personal.revision!==reportAccount.revision)throw Error('Perfil actualizado; genera nuevamente el análisis.');
     const html=centralLabReport(m,fresh.personal);
     clearPreview();preview=el('iframe','embedded-tool');preview.title='Informe FaberLab · perfil de Clinical';preview.setAttribute('sandbox','allow-same-origin allow-modals');preview.setAttribute('referrerpolicy','no-referrer');
-    printBtn.disabled=true;const currentPreview=preview;preview.addEventListener('load',()=>{if(preview===currentPreview)printBtn.disabled=false},{once:true});
-    preview.srcdoc=html;frame.style.display='none';reportControls.hidden=false;status.hidden=true;s.append(preview);frame.contentWindow.postMessage({type:'faber-lab-report-status-v1',request:request.id,ok:true},'*');
+    printBtn.disabled=true;const currentPreview=preview;preview.addEventListener('load',()=>{
+     if(preview!==currentPreview)return;
+     try{const doc=preview.contentDocument;restoreLabReportStyles(doc);const hero=doc.querySelector('.report .hero'),stats=doc.querySelector('.report .stats');const cssReady=hero&&stats&&preview.contentWindow.getComputedStyle(hero).backgroundColor==='rgb(18, 60, 67)'&&preview.contentWindow.getComputedStyle(stats).display==='grid';if(!cssReady)throw Error('Estilos no disponibles');printBtn.disabled=false;status.hidden=true;frame.contentWindow.postMessage({type:'faber-lab-report-status-v1',request:request.id,ok:true},'*')}
+     catch{status.hidden=false;status.textContent='No se cargó el formato original del informe. Vuelve al análisis y reintenta sin perder los resultados.';frame.contentWindow.postMessage({type:'faber-lab-report-status-v1',request:request.id,ok:false},'*')}
+    },{once:true});
+    preview.srcdoc=html;frame.style.display='none';reportControls.hidden=false;status.hidden=true;s.append(preview);
    }catch{if(frame.isConnected&&reportRequest===request){status.hidden=false;status.textContent='No se pudo preparar el informe con tu perfil. Genera nuevamente el análisis.';frame.contentWindow.postMessage({type:'faber-lab-report-status-v1',request:request.id,ok:false},'*')}}
   }
  };
