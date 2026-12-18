@@ -1,0 +1,55 @@
+name: Faber Clinical workspace and portability
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'lib/clinical-workspace-v1.js'
+      - 'clinical-access-20261214-v9.js'
+      - 'clinical-portal-v1.css'
+      - 'portability/**'
+      - '.github/tests/**'
+      - '.github/workflows/workspace-portability.yml'
+permissions:
+  contents: read
+jobs:
+  workspace:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check portable build and JSON validation
+        run: |
+          python portability/test_package_site.py
+          node --check lib/clinical-workspace-v1.js
+          node --check clinical-access-20261214-v9.js
+          node --input-type=module <<'JS'
+          import {validateWorkspacePackage,SECTIONS} from './lib/clinical-workspace-v1.js';
+          import assert from 'node:assert/strict';
+          const r={id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',section:'documentos',createdAt:'2026-12-18T12:00:00.000Z',state:'active',revision:1,previousId:null,fields:{date:'2026-12-18',type:'Laboratorio',title:'DEMO',attachments:[{name:'demo.pdf',type:'application/pdf',size:4,data:'data:application/pdf;base64,RE0xMg=='}]}};
+          const p={format:'faber-clinical-demo',version:1,synthetic:true,patient:{code:'FAB-DEMO-WORKSPACE'},records:[r]};
+          assert.equal(SECTIONS.length,13);
+          assert.equal(validateWorkspacePackage(p)[0].fields.attachments[0].name,'demo.pdf');
+          assert.throws(()=>validateWorkspacePackage({...p,synthetic:false}));
+          assert.throws(()=>validateWorkspacePackage({...p,records:[r,r]}));
+          assert.throws(()=>validateWorkspacePackage({...p,records:[{...r,fields:{...r.fields,date:'2026-02-30'}}]}));
+          assert.throws(()=>validateWorkspacePackage({...p,records:[{...r,fields:{...r.fields,unknown:'x'}}]}));
+          assert.throws(()=>validateWorkspacePackage({...p,records:[{...r,revision:2}]}));
+          console.log('PASS: data format validation and attachment integrity');
+          JS
+      - name: Install pinned Playwright
+        run: |
+          mkdir -p "$RUNNER_TEMP/faber-workspace"
+          cp .github/tests/workspace-test.mjs "$RUNNER_TEMP/faber-workspace/"
+          cd "$RUNNER_TEMP/faber-workspace"
+          npm init -y >/dev/null
+          npm install --no-audit --no-fund --save-exact playwright@1.56.1
+          npx playwright install --with-deps chromium
+      - name: Test 13 modules, portable backup, and patient preview in Chromium
+        run: |
+          python -m http.server 8765 --bind 127.0.0.1 > "$RUNNER_TEMP/faber-http.log" 2>&1 &
+          SERVER=$!
+          trap 'kill "$SERVER" 2>/dev/null || true' EXIT
+          sleep 1
+          cd "$RUNNER_TEMP/faber-workspace"
+          node workspace-test.mjs
