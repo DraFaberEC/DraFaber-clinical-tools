@@ -49,6 +49,19 @@ Referencias: Supabase [restaurar un proyecto a self-hosted](https://supabase.com
 
 Para el sistema definitivo, implementar una API privada y almacenamiento de objetos cifrado con metadatos, registros append-only/versionados, autorización por expediente, auditoría de acceso y operaciones, validación de archivos y respaldos automatizados. La vista de paciente solo publica contenido revisado y autorizado; las recetas, certificados y consentimientos requieren revisión y firma según corresponda. No utilizar el formato de prueba para información identificable.
 
+## 4. Verificación de transferencia a otra base de datos (solo datos ficticios)
+
+La referencia local `demo_store.py` guarda el JSON de demostración en SQLite, separa los registros de los bytes de los adjuntos, verifica SHA-256 e integridad referencial y conserva las versiones. No accede al backend actual, no admite expedientes reales ni sustituye un servidor clínico privado.
+
+```sh
+python clinical/portability/demo_store.py import faber-clinical-demo-v1.json origen-demo.sqlite
+python clinical/portability/demo_store.py export origen-demo.sqlite transferencia-demo.json
+python clinical/portability/demo_store.py import transferencia-demo.json destino-demo.sqlite
+python clinical/portability/demo_store.py export destino-demo.sqlite comprobacion-demo.json
+```
+
+La prueba automatizada crea dos bases independientes, compara todos los registros y versiones, verifica los adjuntos, rechaza sobrescribir una base y detecta una alteración de los bytes. SQLite es solo un destino de referencia para pruebas; el backend clínico de producción debe mantener autorización, auditoría y cifrado.
+
 ## Estado de esta entrega
 
 Empaquetador y pruebas unitarias, esquema abierto de intercambio sintético y módulos de interfaz integrados en el panel médico. Las pantallas son funcionales en modo de prueba; falta persistencia privada y pruebas integrales de restauración en un backend nuevo. No se movieron datos, cuentas ni hosting actual; no se habilitaron permisos adicionales.
