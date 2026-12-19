@@ -121,6 +121,8 @@ jobs:
             await page.route('**/clinical-portal-v1.css*',async route=>route.fulfill({body:await readFile(process.env.GITHUB_WORKSPACE+'/clinical-portal-v1.css','utf8'),contentType:'text/css'}));
             await page.route('**/faber-lab-report-v1.css*',async route=>route.fulfill({body:await readFile(process.env.GITHUB_WORKSPACE+'/faber-lab-report-v1.css','utf8'),contentType:'text/css'}));
             await page.route('**/lib/clinical-workspace-v1.js*',async route=>route.fulfill({body:await readFile(process.env.GITHUB_WORKSPACE+'/lib/clinical-workspace-v1.js','utf8'),contentType:'application/javascript'}));
+            for(const name of ['clinical-encounter-v2.js','clinical-print-brand-v1.js'])await page.route('**/lib/'+name+'*',async route=>route.fulfill({body:await readFile(process.env.GITHUB_WORKSPACE+'/lib/'+name,'utf8'),contentType:'application/javascript'}));
+            await page.route('**/clinical-encounter-v2.css*',async route=>route.fulfill({body:await readFile(process.env.GITHUB_WORKSPACE+'/clinical-encounter-v2.css','utf8'),contentType:'text/css'}));
             await page.route('**/clinical-access-20261214-v9.js*',async route=>{
               const source=await readFile(process.env.GITHUB_WORKSPACE+'/clinical-access-20261214-v9.js','utf8');
               const replaced=source.replace(/import \{createClient\} from '[^']+';/,mock);
