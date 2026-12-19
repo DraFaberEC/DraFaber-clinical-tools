@@ -1,0 +1,35 @@
+name: Load official open CIE-10 reference catalog
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/cie10-catalog.yml'
+permissions:
+  contents: write
+jobs:
+  catalog:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and validate public reference (CC BY 4.0)
+        run: |
+          curl --fail --location --max-time 75 --retry 1 'https://repodatos.atdt.gob.mx/api_update/hjm/catalogo_cie_10/catalogo_cie10.csv' --output "$RUNNER_TEMP/catalogo_cie10.csv"
+          python portability/build_cie10_catalog.py "$RUNNER_TEMP/catalogo_cie10.csv" data/cie10-catalog-v1.json
+          node --input-type=module <<'JS'
+          import {readFileSync} from 'node:fs';
+          import {validateCatalog,searchCie} from './lib/clinical-encounter-v2.js';
+          const d=validateCatalog(JSON.parse(readFileSync('data/cie10-catalog-v1.json','utf8')));
+          if(!searchCie(d.codes,'E11').length||!searchCie(d.codes,'hipertensi').length)throw Error('Search validation failed');
+          console.log('Verified source rows:',d.count);
+          JS
+      - name: Commit verified public dataset (no patient data)
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add data/cie10-catalog-v1.json
+          if git diff --staged --quiet; then echo 'Catalog unchanged'; exit 0; fi
+          git commit -m 'Load attributed Spanish CIE-10 reference catalog (CC BY 4.0)'
+          git pull --rebase origin main
+          git push origin HEAD:main
