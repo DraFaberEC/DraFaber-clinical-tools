@@ -1,0 +1,36 @@
+name: Vendor pinned PDF text reader
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/vendor-pdf-reader.yml'
+permissions:
+  contents: write
+jobs:
+  vendor:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch same release used by approved FaberLab (no install scripts)
+        run: |
+          cd "$RUNNER_TEMP"
+          npm pack pdfjs-dist@5.4.149 --ignore-scripts
+          tar -xzf pdfjs-dist-5.4.149.tgz package/legacy/build/pdf.mjs package/legacy/build/pdf.worker.mjs package/LICENSE
+          cd "$GITHUB_WORKSPACE"
+          mkdir -p lib/vendor
+          cp "$RUNNER_TEMP/package/legacy/build/pdf.mjs" lib/vendor/pdf.mjs
+          cp "$RUNNER_TEMP/package/legacy/build/pdf.worker.mjs" lib/vendor/pdf.worker.mjs
+          cp "$RUNNER_TEMP/package/LICENSE" lib/vendor/PDFJS-LICENSE
+          node --check lib/vendor/pdf.mjs
+          node --check lib/vendor/pdf.worker.mjs
+      - name: Commit pinned offline runtime and license
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add lib/vendor/pdf.mjs lib/vendor/pdf.worker.mjs lib/vendor/PDFJS-LICENSE
+          git diff --cached --quiet && exit 0
+          git commit -m 'Vendor PDF.js 5.4.149 for local browser report text extraction'
+          git pull --rebase
+          git push
