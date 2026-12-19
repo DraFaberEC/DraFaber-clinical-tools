@@ -1,0 +1,95 @@
+name: Clinical synchronization UI smoke
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'lib/clinical-encounter-v2.js'
+      - 'lib/session-bridge-v1.js'
+      - 'clinical-access-20261214-v9.js'
+      - '.github/workflows/encounter-sync-ui.yml'
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify staff role and syntax
+        run: |
+          node --check lib/clinical-encounter-v2.js
+          node --check lib/session-bridge-v1.js
+          node --check clinical-access-20261214-v9.js
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {createSessionBridge} from './lib/session-bridge-v1.js';
+          const b=createSessionBridge({auth:{},rpc:async(name)=>({data:name==='faber_session_status'?{status:'active',role:'patient'}:{status:'active',role:'staff_mfa_required',staff_role:'nurse'}})});
+          assert.equal((await b.status()).role,'staff_mfa_required');
+          JS
+      - name: Install pinned browser
+        run: |
+          mkdir -p "$RUNNER_TEMP/faber-sync"
+          cd "$RUNNER_TEMP/faber-sync"
+          npm init -y >/dev/null
+          npm install --no-audit --no-fund --save-exact playwright@1.56.1
+          npx playwright install --with-deps chromium
+      - name: Check central restore, nurse updates, separate staff screen
+        run: |
+          python -m http.server 8765 --bind 127.0.0.1 > "$RUNNER_TEMP/faber-sync-http.log" 2>&1 &
+          SERVER=$!
+          trap 'kill "$SERVER" 2>/dev/null || true' EXIT
+          sleep 1
+          cd "$RUNNER_TEMP/faber-sync"
+          node --input-type=module <<'JS'
+          import {chromium} from 'playwright';
+          import {readFile} from 'node:fs/promises';
+          import assert from 'node:assert/strict';
+          const browser=await chromium.launch({headless:true});
+          try{
+            const page=await browser.newPage({viewport:{width:1440,height:1000}});
+            const errors=[];page.on('pageerror',e=>errors.push(String(e)));
+            await page.route('**/sync-smoke.html',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><html><meta charset="utf-8"><link rel="stylesheet" href="./clinical-portal-v1.css"><link rel="stylesheet" href="./clinical-encounter-v2.css"><body class="encounter-desk-view"><main id="app"></main><script type="module">import {createEncounterDesk,DEMO_PATIENT} from "./lib/clinical-encounter-v2.js";window.server={enabled:false,visits:[]};window.mock=async(action,p)=>{const s=window.server;if(action==="status")return {enabled:s.enabled};if(action==="enable"){s.enabled=true;return {enabled:true}}if(action==="load")return {visits:s.visits};if(action==="save"){const v=p.visit;const old=s.visits.find(x=>x.id===v.id);const view={id:v.id,visit_date:v.date,status:"draft",latest:{...v,revision:(old?.latest?.revision||0)+1,saved_at:new Date().toISOString()},vitals:old?.vitals||[]};s.visits=[view];return {status:"saved",revision:view.latest.revision,savedAt:view.latest.saved_at}}};window.desk=createEncounterDesk({canUse:()=>true,icon:()=>document.createElement("span"),draw:x=>document.querySelector("#app").replaceChildren(x),onExit:()=>{}});window.patient=DEMO_PATIENT;desk.open(patient,{sync:mock});</script></body></html>'}));
+            page.on('dialog',d=>d.accept());
+            await page.goto('http://127.0.0.1:8765/sync-smoke.html');
+            const btn=name=>page.getByRole('button',{name,exact:true});
+            await btn('Activar guardado piloto').click();
+            await page.getByText('Consulta y signos vitales · guardado central de PRUEBA',{exact:true}).waitFor();
+            await page.getByLabel('Motivo de consulta',{exact:true}).fill('CONSULTA DEMO CENTRAL');
+            await btn('Guardar consulta de prueba').click();
+            await page.getByText('Consulta guardada en base privada de prueba · revisión 1.',{exact:true}).waitFor();
+            await page.getByLabel('Evolución de la enfermedad actual',{exact:true}).fill('NOTA DEMO SIN GUARDAR');
+            await page.evaluate(()=>server.visits[0].vitals.push({id:crypto.randomUUID(),at:new Date().toISOString(),values:{systolic:118,diastolic:76},by:'nurse'}));
+            await btn('Actualizar signos vitales').click();
+            await page.locator('.desk-consultation').getByText('118 mmHg',{exact:true}).waitFor();
+            assert.equal(await page.getByLabel('Evolución de la enfermedad actual',{exact:true}).inputValue(),'NOTA DEMO SIN GUARDAR');
+            await btn('Guardar consulta de prueba').click();
+            await page.getByText('Consulta guardada en base privada de prueba · revisión 2.',{exact:true}).waitFor();
+            await page.evaluate(()=>{desk.reset();desk.open(patient,{sync:mock})});
+            await page.getByText('Historial de prueba central actualizado.',{exact:true}).waitFor();
+            assert.equal(await page.getByLabel('Motivo de consulta',{exact:true}).inputValue(),'CONSULTA DEMO CENTRAL');
+            assert.equal(await page.getByLabel('Evolución de la enfermedad actual',{exact:true}).inputValue(),'NOTA DEMO SIN GUARDAR');
+            assert.equal(errors.length,0);
+            const staff=await browser.newPage({viewport:{width:390,height:844}});
+            staff.on('pageerror',e=>errors.push(String(e)));
+            await staff.route('https://dbwjwmbfhrxnnbvcpaum.supabase.co/**',r=>r.abort());
+            await staff.route('**/clinical-access-20261214-v9.js*',async route=>{
+              const source=await readFile(process.env.GITHUB_WORKSPACE+'/clinical-access-20261214-v9.js','utf8');
+              const mock="const createClient=()=>({auth:{signInWithPassword:async()=>({data:{}}),signOut:async()=>({data:{}}),onAuthStateChange(){},stopAutoRefresh(){}},rpc:async(name,a)=>({data:name==='faber_session_status'?{status:'active',role:'patient'}:a?.p_action==='staff_status'?{status:'active',role:'staff',staff_role:'nurse'}:a?.p_action==='staff_queue'?{visits:[{id:'demo-visit',code:'FAB-DEMO-STAFF',name:'PACIENTE DEMO',visit_date:'2026-12-19'}]}:a?.p_action==='vitals'?{id:'demo-vital'}:null})});";
+              await route.fulfill({body:source.replace(/import \{createClient\} from '[^']+';/,mock),contentType:'application/javascript'});
+            });
+            await staff.goto('http://127.0.0.1:8765/clinical.html');
+            await staff.locator('#email').fill('staff@example.invalid');
+            await staff.locator('#pass').fill('SyntheticTest1234!');
+            await staff.getByRole('button',{name:'Iniciar sesión',exact:true}).click();
+            await staff.getByRole('heading',{name:'Panel asistencial',exact:true}).waitFor();
+            assert.equal(await staff.getByRole('button',{name:'Diagnósticos CIE-10',exact:true}).count(),0);
+            await staff.getByRole('button',{name:'Registrar signos vitales',exact:true}).click();
+            await staff.locator('#sv_systolic').fill('118');
+            await staff.locator('#sv_diastolic').fill('76');
+            await staff.getByRole('button',{name:'Guardar signos vitales',exact:true}).click();
+            await staff.getByText('Signos vitales guardados. La médica los verá automáticamente en la consulta.',{exact:true}).waitFor();
+            assert.equal(errors.length,0);
+            console.log('PASS: central save and restore, nursing sync without replacing notes, separate staff portal');
+          } finally {await browser.close()}
+          JS
