@@ -15,7 +15,7 @@ Desde Panel médico, abrir Evolución médica o Diagnósticos. Se abre un expedi
 
 ## Antes de usar datos reales
 Las cuentas enfermería/asistencia, la autorización por paciente, la sincronización de ambos roles y la persistencia de la consulta aún requieren RPCs/API de mínimo privilegio, almacenamiento privado y pruebas de autorización (un paciente nunca puede acceder a otro; asistencia solo registra signos vitales y tareas autorizadas). Debe verificarse el registro/auditoría de accesos, retención, cifrado y restauración.
-Para informes, el resumen actual es un extracto local literal de texto pegado; los adjuntos no son interpretados automáticamente; no incluye recomendaciones. OCR de archivos, procesamiento privado y revisión clínica deben validarse antes del uso. La interpretación diagnóstica de imágenes/CD/DICOM queda fuera.
+Para informes, el resumen es un extracto local literal de texto pegado o texto embebido en PDF cuando está disponible el lector PDF.js local fijado a 5.4.149 (la descarga del lector se automatiza por CI). No incluye recomendaciones ni interpretación diagnóstica. OCR de imágenes o escaneos, procesamiento privado y revisión clínica requieren validación antes del uso. La interpretación diagnóstica de imágenes/CD/DICOM queda fuera.
 No se han definido tratamientos internos, protocolos/consentimientos individuales ni precios clínicos; esos contenidos requieren aprobación de la Dra. Faber.
 
 ## CIE-10
