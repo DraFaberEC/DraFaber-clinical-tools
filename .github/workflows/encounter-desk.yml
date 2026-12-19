@@ -138,7 +138,7 @@ jobs:
             await strip.getByRole('button',{name:'Registrar aviso',exact:true}).click();
             await label('Categoría').selectOption('Fiebre');
             await label('Prioridad asignada por la médica').selectOption('Inmediata (médica)');
-            await label('Descripción').fill('AVISO FICTICIO');
+            await strip.getByLabel('Descripción del aviso',{exact:true}).fill('AVISO FICTICIO');
             await btn('Registrar alerta').click();
             await strip.getByRole('button',{name:'Inmediata 1',exact:true}).waitFor();
             await strip.getByRole('button',{name:'Gestionar aviso: Fiebre',exact:true}).click();
@@ -148,7 +148,7 @@ jobs:
             await strip.getByRole('button',{name:'Inmediata 0',exact:true}).waitFor();
             await strip.getByRole('button',{name:'Registrar aviso',exact:true}).click();
             await label('Categoría').selectOption('Laboratorio');
-            await label('Descripción').fill('AVISO DEMO');
+            await strip.getByLabel('Descripción del aviso',{exact:true}).fill('AVISO DEMO');
             await btn('Registrar alerta').click();
             await page.evaluate(()=>document.body.append(window.testDesk.alertStrip(true)));
             const globalStrip=page.locator('.faber-alert-strip[data-scope=general]');
