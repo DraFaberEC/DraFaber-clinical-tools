@@ -31,3 +31,18 @@ body.encounter-desk-view>main>.brand,body.encounter-desk-view>main>.warning,body
 
 /* Pilot persistence status, scoped to the encounter desk. */
 .desk-sync{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:9px 12px;border:1px solid #5b8b86;background:#103a3c;border-radius:11px;margin:7px 0}.desk-sync strong{font-size:.84rem;color:#ead3a4}.desk-sync button{font-size:.78rem;min-height:36px;padding:6px 10px}.desk-sync p{margin:0}
+
+/* Multi-select study orders: compact choices and per-study lateralization. */
+.desk-order-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(137px,100%),1fr));gap:6px;margin:8px 0}
+.desk-order-choice{min-width:0;background:#0d3034;border:1px solid #456b6c;border-radius:9px;padding:6px 8px;align-self:start}
+.desk-order-choice .desk-check{min-height:31px;margin:0;align-items:center;cursor:pointer;line-height:1.25;gap:7px}
+.desk-order-choice .desk-check input{width:17px;height:17px}
+.desk-order-chosen{border-color:#93c9bc;background:#1b4b4b}
+.desk-order-choice:has(.desk-order-extra:not([hidden])){grid-column:1/-1}
+.desk-order-extra[hidden]{display:none!important}
+.desk-order-extra{padding-top:4px;border-top:1px solid #517d79}
+.desk-order-extra .desk-field{margin:6px 0}
+.desk-order-count{color:#e5c38e;font-weight:650}
+.desk-order-status{color:#f4d49b;font-size:.85rem;font-weight:600}
+.desk-order-status:empty{display:none}
+.desk-order-summary{white-space:pre-wrap!important}
