@@ -46,3 +46,5 @@ body.encounter-desk-view>main>.brand,body.encounter-desk-view>main>.warning,body
 .desk-order-status{color:#f4d49b;font-size:.85rem;font-weight:600}
 .desk-order-status:empty{display:none}
 .desk-order-summary{white-space:pre-wrap!important}
+
+.desk-order-footer{display:grid;gap:5px;margin-top:7px;padding-top:6px;border-top:1px solid #507b79}.desk-order-footer button{width:100%;min-height:42px;margin:0}
