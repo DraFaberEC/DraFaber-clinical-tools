@@ -48,3 +48,6 @@ body.encounter-desk-view>main>.brand,body.encounter-desk-view>main>.warning,body
 .desk-order-summary{white-space:pre-wrap!important}
 
 .desk-order-footer{display:grid;gap:5px;margin-top:7px;padding-top:6px;border-top:1px solid #507b79}.desk-order-footer button{width:100%;min-height:42px;margin:0}
+
+/* Alertas de revisión: el color acompaña a la etiqueta textual de prioridad. */
+.desk-card.desk-alert-high{border:2px solid #a92736;background:#fff4f4;color:#70202b}.desk-card.desk-alert-high h3{color:#70202b}.desk-card.desk-alert-review{border:2px solid #b98732;background:#fffbef;color:#704f1e}.desk-card.desk-alert-review h3{color:#704f1e}.desk-card.desk-alert-wait{border:1px solid #4f8f83;background:#f3fbf7;color:#245e55}.desk-card.desk-alert-wait h3{color:#245e55}
