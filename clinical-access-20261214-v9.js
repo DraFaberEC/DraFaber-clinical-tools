@@ -3,7 +3,7 @@ import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2
 import {createSessionBridge} from './lib/session-bridge-v1.js?v=staff3';
 import {createClinicalBridge} from './lib/clinical-bridge-v1.js';
 import {createClinicalWorkspace} from './lib/clinical-workspace-v1.js?v=1';
-import {createEncounterDesk,DEMO_PATIENT,VITALS} from './lib/clinical-encounter-v2.js?v=5';
+import {createEncounterDesk,DEMO_PATIENT,VITALS} from './lib/clinical-encounter-v2.js?v=6';
 import {pilotContext,labInputs,formUrl,patientPilotContext,pilotBodyRows} from './lib/form-context-pilot-v1.js?v=labstyle6';
 const client=createClient('https://dbwjwmbfhrxnnbvcpaum.supabase.co','sb_publishable_hVvh0EBzAgKvxs4wDespzA_6nCNcjrx',{auth:{persistSession:false,autoRefreshToken:true,detectSessionInUrl:false,flowType:'pkce'}});
 const session=createSessionBridge(client),clinical=createClinicalBridge(client);
