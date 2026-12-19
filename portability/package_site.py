@@ -16,7 +16,7 @@ MODULES={
 }
 CLINICAL_REQUIRED=['index.html','clinical.html','acceso-clinical.html','clinical-access-20261214-v9.js',
  'clinical-portal-v1.css','faber-lab-report-v1.css','longeva.html','identity.html',
- 'lib/session-bridge-v1.js','lib/clinical-bridge-v1.js','lib/form-context-pilot-v1.js','lib/clinical-workspace-v1.js']
+ 'lib/session-bridge-v1.js','lib/clinical-bridge-v1.js','lib/form-context-pilot-v1.js','lib/clinical-workspace-v1.js','lib/clinical-encounter-v2.js','lib/clinical-print-brand-v1.js','clinical-encounter-v2.css']
 ALLOWED={'.html','.js','.css','.png','.jpg','.jpeg','.webp','.svg','.woff','.woff2','.ico'}
 
 def valid_https(url,with_path):
@@ -60,11 +60,11 @@ def build(sources, destination, base, api, key):
   # Only application source/assets, never .env, dumps, uploads, docs or test fixtures.
   for p in sorted(clinical.glob('*')):
    if p.is_file() and p.suffix.lower() in ALLOWED:copy(p,staging/p.name)
-  for directory in ('lib','assets'):
+  for directory in ('lib','assets','data'):
    root=clinical/directory
    if root.is_dir():
     for p in sorted(root.rglob('*')):
-     if p.is_file() and p.suffix.lower() in ALLOWED and not any(x.startswith('.') for x in p.relative_to(root).parts):copy(p,staging/p.relative_to(clinical))
+     if p.is_file() and (p.suffix.lower() in ALLOWED or (directory=='data' and p.name=='cie10-catalog-v1.json')) and not any(x.startswith('.') for x in p.relative_to(root).parts):copy(p,staging/p.relative_to(clinical))
   for slug,names in MODULES.items():
    src=P(sources[slug])
    for name in names:copy(src/name,staging/'apps'/slug/name)
