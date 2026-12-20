@@ -111,3 +111,10 @@ body.encounter-desk-view>main>.brand,body.encounter-desk-view>main>.warning,body
 .faber-alert-summary-row{display:grid;gap:3px;border-radius:6px;padding:5px 8px;margin:5px 0}.faber-alert-summary-row strong{font-size:.8rem}.faber-alert-summary-row small{color:inherit!important;font-size:.7rem}.faber-alert-summary-row.alert-red{background:#7c2333;color:#fff}.faber-alert-summary-row.alert-orange{background:#ae531a;color:#fff}.faber-alert-summary-row.alert-yellow{background:#f2cf75;color:#3e2c04}.faber-alert-summary-row.alert-blue{background:#224c85;color:#fff}
 .staff-symptom-check{display:flex!important;align-items:center;gap:9px;min-height:36px;padding:5px;border-bottom:1px solid #507575}.staff-symptom-check input{height:19px!important;width:19px!important;margin:0!important;flex:0 0 19px}
 @media print{.faber-print-batch .faber-sign-blank{height:19mm}.faber-print-batch .faber-sign-slot{break-inside:avoid}.faber-print-batch .faber-cert-sign{grid-template-columns:.8fr 1.3fr}}
+
+/* Certificados: fechas de emisión y atención separadas; datos autocompletados. */
+.faber-form-card[hidden],.faber-field[hidden],.desk-card[hidden]{display:none!important}
+.faber-certificate-period{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:8px 0;padding:8px;background:#17494b;border:1px solid #68938f;border-radius:9px}.faber-certificate-period .desk-value{margin:0}.faber-certificate-period .desk-value strong{font-size:1rem}
+@media(max-width:440px){.faber-certificate-period{grid-template-columns:1fr 1fr}.faber-certificate-period .desk-value:first-child{grid-column:1/-1}}
+
+.faber-cert-sheet .desk-field[hidden],.desk-viewer .desk-field[hidden]{display:none!important}
