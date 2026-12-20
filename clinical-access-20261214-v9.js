@@ -3,7 +3,7 @@ import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2
 import {createSessionBridge} from './lib/session-bridge-v1.js?v=staff3';
 import {createClinicalBridge} from './lib/clinical-bridge-v1.js';
 import {createClinicalWorkspace} from './lib/clinical-workspace-v1.js?v=1';
-import {createEncounterDesk,DEMO_PATIENT,VITALS,ALERT_SYMPTOMS} from './lib/clinical-encounter-v2.js?v=cierre14';
+import {createEncounterDesk,DEMO_PATIENT,VITALS,ALERT_SYMPTOMS} from './lib/clinical-encounter-v2.js?v=certdatos15';
 import {pilotContext,labInputs,formUrl,patientPilotContext,pilotBodyRows} from './lib/form-context-pilot-v1.js?v=followup9';
 const client=createClient('https://dbwjwmbfhrxnnbvcpaum.supabase.co','sb_publishable_hVvh0EBzAgKvxs4wDespzA_6nCNcjrx',{auth:{persistSession:false,autoRefreshToken:true,detectSessionInUrl:false,flowType:'pkce'}});
 const session=createSessionBridge(client),clinical=createClinicalBridge(client);
@@ -33,7 +33,7 @@ function statusBox(s){const p=el('p','error');p.id='portalStatus';p.setAttribute
 function fields(s,items){const g=el('div','fields');for(const [id,label,type,max] of items){const wrap=el('div','field'),l=el('label','',label),n=el('input');n.type=type;n.id=id;n.autocomplete=type==='password'?'current-password':type==='email'?'username':'off';if(max)n.maxLength=max;l.htmlFor=id;wrap.append(l,n);g.append(wrap)}s.append(g)}
 function value(s,k,v){const n=el('div','labelval');n.append(el('small','',k),el('strong','',String(v??'No informado')));s.append(n)}
 const workspace=createClinicalWorkspace({el,icon,button,panel,nav,text,grid,value,draw,canUse:()=>state?.role==='doctor',onExit:home});
-const encounterDesk=createEncounterDesk({icon,draw,canUse:role=>state?.role===role&&(role!=='patient'||patientReady),onExit:home,openAlertPatient:c=>{if(state?.role!=='doctor')return home();if(c===DEMO_PATIENT.code&&!centralDeskProfile())return openEncounter('vitales',true);return choosePatient(c,true);},fetchAlertQueue:async()=>{await verified();if(state?.role!=='doctor')throw Error('No autorizado');const result=await encounterCommand('alert_queue');if(state?.role!=='doctor')throw Error('No autorizado');return result;}});
+const encounterDesk=createEncounterDesk({icon,draw,loadProfessional:()=>clinicianCertificateProfile(),onProfessional:professionalProfilePanel,canUse:role=>state?.role===role&&(role!=='patient'||patientReady),onExit:home,openAlertPatient:c=>{if(state?.role!=='doctor')return home();if(c===DEMO_PATIENT.code&&!centralDeskProfile())return openEncounter('vitales',true);return choosePatient(c,true);},fetchAlertQueue:async()=>{await verified();if(state?.role!=='doctor')throw Error('No autorizado');const result=await encounterCommand('alert_queue');if(state?.role!=='doctor')throw Error('No autorizado');return result;}});
 function centralDeskProfile(){
  const p=profile?.profile,a=p?.anamnesis;
  if(!selected||profile?.code!==selected||!p||!/\bDEMO\b/i.test(p.name||'')||!/^DEMO[A-Z0-9]{1,16}$/.test(p.document_number||'')||!eligible('Lab'))return null;
@@ -41,7 +41,7 @@ function centralDeskProfile(){
  antecedents.habits=[['smoking','Tabaco'],['alcohol','Alcohol'],['activity','Actividad física'],['sleep','Descanso']].map(([k,t])=>t+': '+describeChoice(k,a?.[k])).join(' · ');
  return {code:selected,name:p.name,document:p.document_number,birthDate:p.birth_date,gender:describeChoice('physiological_profile',p.physiological_profile),antecedents};
 }
-function deskContext(expected){return {sync:async(action,payload={})=>{await verified();if(state?.role!=='doctor'||selected!==expected||!centralDeskProfile())throw Error('Expediente no autorizado');const result=await encounterCommand(action,expected,payload);if(state?.role!=='doctor'||selected!==expected||!centralDeskProfile())throw Error('Expediente no autorizado');return result;},onProfile:medicalAnamnesis,onEdit:()=>personalSetup(epoch,expected),onSelect:selectPatient,openEvaluation:key=>{if(state?.role!=='doctor'||selected!==expected||!centralDeskProfile())return home();const n={lab:'Lab',body:'BodyTrack',pheno:'PhenoAge',longeva:'Longeva'}[key];if(n)return launchForm(n,null,key)},loadEvaluation:async key=>{
+function deskContext(expected){return {loadPersonal:async()=>{await verified();if(state?.role!=='doctor'||selected!==expected||!centralDeskProfile())throw Error('Expediente no autorizado');const d=personalRecord(await rpc('faber_account_personal',{p_code:expected}));if(state?.role!=='doctor'||selected!==expected||!centralDeskProfile())throw Error('Expediente no autorizado');return d.personal;},sync:async(action,payload={})=>{await verified();if(state?.role!=='doctor'||selected!==expected||!centralDeskProfile())throw Error('Expediente no autorizado');const result=await encounterCommand(action,expected,payload);if(state?.role!=='doctor'||selected!==expected||!centralDeskProfile())throw Error('Expediente no autorizado');return result;},onProfile:medicalAnamnesis,onEdit:()=>personalSetup(epoch,expected),onSelect:selectPatient,openEvaluation:key=>{if(state?.role!=='doctor'||selected!==expected||!centralDeskProfile())return home();const n={lab:'Lab',body:'BodyTrack',pheno:'PhenoAge',longeva:'Longeva'}[key];if(n)return launchForm(n,null,key)},loadEvaluation:async key=>{
  await verified();if(state?.role!=='doctor'||selected!==expected||!centralDeskProfile())throw Error('Expediente no autorizado');
  const same=()=>state?.role==='doctor'&&selected===expected&&!!centralDeskProfile();
  let out=[];
@@ -136,29 +136,36 @@ function identitySummary(s,data){
  value(s,'País emisor',data.document_country);
  text(s,'Datos declarados por el titular o personal autorizado. No equivalen a una verificación de identidad.');
 }
+const certificateDemographicFields=[["employment_status","Situación laboral",[["unknown","No informado"],["employed","Trabaja para una empresa / institución"],["self_employed","Trabaja por cuenta propia"],["not_working","No trabaja"],["student","Estudiante"],["retired","Jubilado/a"],["other","Otra situación"]],150],["company","Empresa / institución donde trabaja","text",150],["job","Puesto de trabajo","text",150],["representative_applicable","¿Tiene representante legal?",[["unknown","No informado"],["yes","Sí"],["no","No"]],150],["representative_name","Nombre completo del representante legal","text",150],["representative_document","Cédula / pasaporte del representante","text",30],["representative_phone","Teléfono del representante legal","tel",30],["representative_relationship","Parentesco / calidad en que representa","text",150],["representative_employment_status","Situación laboral del representante",[["unknown","No informado"],["employed","Trabaja para una empresa / institución"],["self_employed","Trabaja por cuenta propia"],["not_working","No trabaja"],["student","Estudiante"],["retired","Jubilado/a"],["other","Otra situación"]],150],["representative_company","Empresa / institución del representante","text",150],["representative_job","Puesto de trabajo del representante","text",150]];
+const additionalDemographicKeys=new Set(certificateDemographicFields.map(x=>x[0]));
 const demographicFields=[
  ['first_names','Nombres','text',150],['last_names','Apellidos','text',150],['birth_date','Fecha de nacimiento','date',10],
  ['sex','Sexo biológico',[['unknown','No informado'],['f','Femenino'],['m','Masculino'],['other','Otro / intersexual']],150],
  ['gender','Género (opcional)','text',150],
  ['marital_status','Estado civil',[['unknown','No informado'],['single','Soltero/a'],['married','Casado/a'],['union','Unión de hecho'],['divorced','Divorciado/a'],['widowed','Viudo/a'],['separated','Separado/a'],['other','Otro']],150],
- ['phone','Teléfono','tel',30],['nationality','Nacionalidad','text',150],['country','País de residencia','text',150],['province','Provincia','text',150],['city','Ciudad o cantón','text',150],['address','Dirección domiciliaria','text',250],['occupation','Ocupación','text',150],['emergency_name','Contacto de emergencia (opcional)','text',150],['emergency_relationship','Parentesco / relación','text',150],['emergency_phone','Teléfono de emergencia','tel',30]
+ ['phone','Teléfono','tel',30],['nationality','Nacionalidad','text',150],['country','País de residencia','text',150],['province','Provincia','text',150],['city','Ciudad o cantón','text',150],['address','Dirección domiciliaria','text',250],['occupation','Ocupación','text',150],['emergency_name','Contacto de emergencia (opcional)','text',150],['emergency_relationship','Parentesco / relación','text',150],['emergency_phone','Teléfono de emergencia','tel',30],...certificateDemographicFields
 ];
 function personalRecord(data){
  if(!data||!Number.isInteger(data.revision)||data.revision<0||typeof data.email!=='string'||!data.identity||!Number.isInteger(data.identity.revision))throw Error('Ficha no disponible');
  if(data.code!==null&&!/^FAB-[A-Z0-9-]+$/.test(data.code))throw Error('Código no válido');
- if(data.revision>0&&(!data.personal||!data.code||demographicFields.some(([k])=>typeof data.personal[k]!=='string')))throw Error('Ficha incompleta');
+ if(data.revision>0&&(!data.personal||!data.code||demographicFields.some(([k])=>!additionalDemographicKeys.has(k)&&typeof data.personal[k]!=='string')))throw Error('Ficha incompleta');
  return data;
 }
 // Keep the legacy profession value for RPC compatibility and existing records.
 function displayedOccupation(personal){return personal?.occupation?.trim()||personal?.profession?.trim()||''}
 const personalGroups=[
  ['Identificación','idcard','Documento y nacionalidad.',['nationality']],
- ['Información personal','user','Datos básicos de tu perfil.',['first_names','last_names','birth_date','sex','gender','marital_status','occupation']],
+ ['Información personal','user','Datos básicos de tu perfil.',['first_names','last_names','birth_date','sex','gender','marital_status','representative_applicable']],
  ['Contacto y domicilio','house','Información para contactarte.',['phone','country','province','city','address']],
+ ['Datos laborales','briefcase','Solo si corresponde al paciente.',['occupation','employment_status','company','job']],
+ ['Representante legal','users','Datos del representante para menores de edad u otros casos aplicables.',['representative_name','representative_document','representative_phone','representative_relationship','representative_employment_status','representative_company','representative_job']],
  ['Contacto de emergencia','shield','Persona de referencia en caso de urgencia.',['emergency_name','emergency_relationship','emergency_phone']]
 ];
 const fieldIcons={nationality:'pin',birth_date:'calendar',occupation:'briefcase',phone:'phone',country:'pin',province:'pin',city:'pin',address:'house',emergency_name:'user',emergency_relationship:'users',emergency_phone:'phone'};
-const wideFields=new Set(['nationality','occupation','address','emergency_phone']);
+const wideFields=new Set(['nationality','occupation','address','emergency_phone','company','job','representative_name','representative_company','representative_job']);
+function isMinorPersonal(personal){const a=ageAt(personal?.birth_date||'');return typeof a==='number'&&a<18;}
+function personalHasRepresentative(personal){return isMinorPersonal(personal)||personal?.representative_applicable==='yes';}
+function works(status){return !['not_working','student','retired'].includes(status);}
 function formTitle(s,title,ico,subtitle){
  const h=el('div','faber-form-title'),copy=el('div');copy.append(el('h2','',title),el('p','',subtitle));h.append(icon(ico),copy);s.append(h);
 }
@@ -169,10 +176,11 @@ function showPersonalSummary(s,data){
  const top=el('div','faber-summary-meta');value(top,'Código único',data.code||'Se asigna al guardar');value(top,'Correo de la cuenta',data.email);s.append(top);
  if(!data.personal)return;
  for(const [title,ico,subtitle,keys] of personalGroups){
+  if(title==='Datos laborales'&&isMinorPersonal(data.personal)||title==='Representante legal'&&!personalHasRepresentative(data.personal))continue;
   const card=el('section','faber-form-card');card.append(sectionHeading(title,ico,subtitle));
   if(title==='Identificación')identitySummary(card,declaredIdentity(data.identity));
   const g=el('div','faber-field-grid');
-  for(const k of keys){const [,label,kind]=demographicFields.find(f=>f[0]===k);const v=k==='occupation'?displayedOccupation(data.personal):data.personal[k];value(g,label,Array.isArray(kind)?kind.find(x=>x[0]===v)?.[1]||'No informado':v||'No informado');if(k==='birth_date')value(g,'Edad calculada',ageAt(v));}
+  for(const k of keys){if(k==='representative_applicable'&&isMinorPersonal(data.personal))continue;if(['company','job'].includes(k)&&!works(data.personal.employment_status)||['representative_company','representative_job'].includes(k)&&!works(data.personal.representative_employment_status))continue;const [,label,kind]=demographicFields.find(f=>f[0]===k);const v=k==='occupation'?displayedOccupation(data.personal):data.personal[k];value(g,label,Array.isArray(kind)?kind.find(x=>x[0]===v)?.[1]||'No informado':v||'No informado');if(k==='birth_date')value(g,'Edad calculada',ageAt(v));}
   card.append(g);s.append(card);
  }
 }
@@ -220,9 +228,9 @@ async function personalSetup(enterEpoch=epoch,patientCode=null,onboarding=false)
   await verified();let data=personalRecord(await rpc('faber_account_personal',{p_code:patientCode}));if(enterEpoch!==epoch||!root.contains(s)||(doctor&&selected!==patientCode))return;
   const summary=()=>{current.replaceChildren();showPersonalSummary(current,data)};summary();const firstSave=!data.personal||data.revision<1;
   const editor=el('div','faber-editor');editor.hidden=!!data.personal;
-   const controls={};const docEditor=el('div','faber-document-editor');let f;
+   const controls={},cards={},rows={};const docEditor=el('div','faber-document-editor');let f;
    for(const [title,ico,subtitle,keys] of personalGroups){
-    const card=el('section','faber-form-card');card.append(sectionHeading(title,ico,subtitle));
+    const card=el('section','faber-form-card');cards[title]=card;card.append(sectionHeading(title,ico,subtitle));
     if(title==='Identificación'){
      const docInfo=el('div','faber-identity-info');docInfo.id='faberIdentityInfo';if(data.identity.revision>0)identitySummary(docInfo,declaredIdentity(data.identity));else docInfo.hidden=true;card.append(docInfo);
      docEditor.hidden=data.identity.revision>0;f=documentFields(docEditor,'personalIdentity');
@@ -234,18 +242,29 @@ async function personalSetup(enterEpoch=epoch,patientCode=null,onboarding=false)
      const row=el('div','field faber-field'+(wideFields.has(k)?' wide':'')),l=el('label'),n=el(Array.isArray(kind)?'select':'input');n.id='personal_'+k;l.htmlFor=n.id;
      if(fieldIcons[k])l.append(icon(fieldIcons[k]));l.append(document.createTextNode(label));
      if(Array.isArray(kind)){for(const [v,name] of kind){const o=el('option','',name);o.value=v;n.append(o)}}else{n.type=kind;n.maxLength=max;n.autocomplete='off';if(kind==='date')n.max=today()}
-     n.value=k==='occupation'?displayedOccupation(data.personal):data.personal?.[k]??(Array.isArray(kind)?'unknown':k==='country'?'Ecuador':'');row.append(l,n);group.append(row);controls[k]=n;
+     n.value=k==='occupation'?displayedOccupation(data.personal):data.personal?.[k]??(Array.isArray(kind)?'unknown':k==='country'?'Ecuador':'');row.append(l,n);group.append(row);controls[k]=n;rows[k]=row;
      if(k==='birth_date'){const age=el('p','faber-age');const calc=()=>{const a=ageAt(n.value);age.textContent=a===null?'Edad automática':'Edad: '+a+' años'};n.addEventListener('input',calc);calc();row.append(age)}
     }
     card.append(group);editor.append(card);
    }
-   const docInfo=editor.querySelector('#faberIdentityInfo'),editDoc=editor.querySelector('#faberEditDocument');
+   const updateApplicable=()=>{
+ const minor=isMinorPersonal({birth_date:controls.birth_date.value});
+ if(minor)controls.representative_applicable.value='yes';
+ const rep=minor||controls.representative_applicable.value==='yes';
+ cards['Datos laborales'].hidden=minor;cards['Representante legal'].hidden=!rep;rows.representative_applicable.hidden=minor;
+ for(const k of ['company','job'])rows[k].hidden=!works(controls.employment_status.value);
+ for(const k of ['representative_company','representative_job'])rows[k].hidden=!works(controls.representative_employment_status.value);
+ };
+ for(const k of ['birth_date','representative_applicable','employment_status','representative_employment_status'])controls[k].addEventListener('input',updateApplicable);updateApplicable();
+ const docInfo=editor.querySelector('#faberIdentityInfo'),editDoc=editor.querySelector('#faberEditDocument');
    const check=el('input');check.type='checkbox';const l=el('label','check');l.append(check,el('span','','Confirmo que los datos son correctos y deseo guardarlos en mi cuenta.'));editor.append(l);
   const edit=button('Editar datos personales',()=>{editor.hidden=false;edit.hidden=true;current.hidden=true;statusText('Puedes corregir tus datos sin cambiar tu código único.')},'block secondary');edit.hidden=!data.personal;
   const save=button(!doctor&&(onboarding||firstSave)?'Guardar datos personales y continuar':'Guardar datos personales',()=>work(async e=>{
    await verified();if(doctor&&selected!==patientCode)return;
    const personal=Object.fromEntries(demographicFields.map(([k])=>[k,controls[k].value.trim()]));
    personal.profession=data.personal?.profession??'';
+   if(isMinorPersonal(personal)){personal.occupation='';personal.profession='';personal.employment_status='unknown';personal.company='';personal.job='';personal.representative_applicable='yes';}else if(!works(personal.employment_status)){personal.company='';personal.job='';}
+   if(!personalHasRepresentative(personal)){for(const [k] of certificateDemographicFields.filter(x=>x[0].startsWith('representative_')&&x[0]!=='representative_applicable'))personal[k]=k==='representative_employment_status'?'unknown':'';}else if(!works(personal.representative_employment_status)){personal.representative_company='';personal.representative_job='';}
    if(personal.first_names.length<2||personal.last_names.length<2||ageAt(personal.birth_date)===null)return statusText('Revisa los nombres, apellidos y fecha de nacimiento.');
    let d={doc:null,kind:null,country:null};if(!docEditor.hidden){d=f.read();if(d.error)return statusText(d.error)}
    if(!check.checked)return statusText('Confirma los datos antes de guardar.');
@@ -356,12 +375,16 @@ function openAnamnesis(){return work(async e=>{await verified();await loadProfil
 function subject(){return state?.role==='patient'?null:selected}
 function canRead(){return state?.role==='patient'?!!code:!!selected}
 const moduleItems=[['Lab','lab'],['PhenoAge','dna'],['BodyTrack','activity'],['Longeva','heart']];
+
+async function clinicianCertificateProfile(msp=null){await verified();if(state?.role!=='doctor')throw Error('No autorizado');const d=await rpc('faber_clinician_certificate_profile_v1',{p_msp:msp});if(state?.role!=='doctor')throw Error('No autorizado');return d&&typeof d==='object'?d:{};}
+async function professionalProfilePanel(){if(state?.role!=='doctor')return home();const before=epoch,s=panel('Datos profesionales');s.append(nav(home));text(s,'Datos privados de tu cuenta médica. Se reutilizan automáticamente en los certificados; no se publican en el código ni se requiere ingresarlos nuevamente por documento.');const info=el('div','record');s.append(info);statusBox(s);draw(s);try{const d=await clinicianCertificateProfile();if(before!==epoch||!root.contains(s))return;if(!d.document){text(info,'Perfil profesional pendiente de configuración.');return;}value(info,'Nombre profesional',d.fullName);value(info,'Cédula profesional',d.document);value(info,'Registro SENESCYT 1',d.senescytPrimary);value(info,'Registro SENESCYT 2',d.senescytSecondary);fields(info,[['mspOnce','Código / registro MSP (si está confirmado)','text',80]]);$('mspOnce').value=d.msp||'';text(info,'Ingresa el código MSP únicamente cuando lo hayas confirmado; no se sustituye por un registro SENESCYT.');info.append(button('Guardar registro profesional',()=>work(async e=>{const v=$('mspOnce').value.trim();if(!v)return statusText('Escribe el código MSP confirmado.');await clinicianCertificateProfile(v);if(e===epoch&&root.contains(s))statusText('Registro profesional actualizado. Se reutilizará en los documentos nuevos.');}),'block'));}catch{if(before===epoch&&root.contains(s))statusText('No se pudo consultar el perfil privado. Revisa el acceso médico.');}}
+
 function home(){if(state?.role==='staff')return staffDashboard();if(state?.role==='patient')return patientEntry(epoch);return dashboard()}
 function dashboard(){if(!state||!['doctor','patient'].includes(state.role))return login();if(state.role==='patient'&&!patientReady)return patientEntry(epoch);const doctor=state.role==='doctor',host=el('div'),head=panel(''),hero=el('div','hero'),c=el('div');hero.append(icon(doctor?'stethoscope':'user'));c.append(el('h2','',doctor?'Panel médico':'Mi portal'),el('p','muted',doctor?'Acceso profesional verificado':'Cuenta autenticada'));if(!doctor)c.append(el('p','code',code||''));hero.append(c,button('Cerrar sesión',logout,'secondary'));head.append(hero);host.append(head);if(doctor)host.append(encounterDesk.alertStrip(true));
 const dash=el('div','dashboard'),side=panel(doctor?'Paciente seleccionado':'Mi perfil'),main=el('div');
 if(doctor){if(selected){value(side,'Código del paciente',selected);if(profile?.profile)value(side,'Nombre',profile.profile.name);side.append(button('Cambiar paciente',selectPatient,'block secondary'))}else{ text(side,'Selecciona un paciente autorizado.');side.append(button('Buscar paciente por código',selectPatient,'block'))}}
 else{if(profile?.profile){value(side,'Nombre',profile.profile.name);value(side,'Edad actual',ageAt(profile.profile.birth_date));value(side,'Historia clínica',profile.profile.document_number)}else text(side,profile?'Completa el registro inicial en Anamnesis.':'La ficha central todavía no está habilitada para esta cuenta.');side.append(button('Completar / actualizar datos personales',()=>personalSetup(epoch),'block secondary'))}
-if(doctor){main.append(el('h2','sectiontitle','Gestión clínica'),grid([['Pacientes','users',selectPatient],['Historia clínica','history',medicalChart],['Evolución médica','history',()=>openEncounter(),'Prueba'],['Signos vitales','activity',()=>openEncounter('vitales'),'Prueba'],['Diagnósticos CIE-10','history',()=>openEncounter('diagnosticos'),'Prueba'],['Imagenología','imaging',()=>openEncounter('imagenes'),'Prueba'],['Otros estudios','document',()=>openEncounter('otros'),'Prueba'],['Documentos','document',()=>openEncounter('documentos'),'Prueba'],['Espacio clínico de prueba','folder',()=>openWorkspace()],['Ecografía','scan',()=>openEncounter('eco'),'Prueba'],['Nuevos registros','plus',reviewIdentity],['Control de accesos','shield',access],['Personal asistencial','users',staffManagement,'Piloto'],['Agenda','calendar',()=>openEncounter('agenda'),'Prueba'],['Tratamientos','pill',()=>openEncounter('tratamientos'),'Prueba'],['Recetas','document',()=>openEncounter('recetas'),'Prueba'],['Certificados','document',()=>openEncounter('certificados'),'Prueba'],['Firma electrónica','shield',()=>openEncounter('firma'),'Configuración segura'],['Consentimientos','check',()=>openEncounter('consentimientos'),'Prueba'],['Interconsultas','folder',()=>openEncounter('interconsultas'),'Prueba'],['Protocolos','history',()=>openEncounter('protocolos'),'Prueba'],['Administración','settings',()=>openWorkspace('administracion'),'Prueba'],['Costos','cost',()=>work(async()=>{await verified();encounterDesk.openFinance('costos')}),'Prueba'],['Precios','cost',()=>work(async()=>{await verified();encounterDesk.openFinance('precios')}),'Prueba'],['Rentabilidad','cost',()=>work(async()=>{await verified();encounterDesk.openFinance('rentabilidad')}),'Prueba'],['Seguimiento de tratamientos','activity',()=>openEncounter('seguimiento'),'Prueba'],['Indicaciones extra','document',()=>openEncounter('extras'),'Prueba'],['Cuenta','cost',()=>openEncounter('cuenta'),'Prueba'],['Órdenes de laboratorio','lab',()=>openEncounter('lab'),'Prueba'],['Finalizar consulta / documentos','document',()=>openEncounter('impresion'),'Prueba']]))}else{main.append(el('h2','sectiontitle','Mi salud'),grid([['Datos personales','user',()=>personalSetup(epoch)],['Anamnesis','history',clinicalQuestionnaire],['Mi perfil','user',()=>personalSetup(epoch)],['Mis autorizaciones','shield',patientCare],['Mis tratamientos','pill',null,'Pendiente'],['Mis estudios e informes','imaging',openPatientStudies,'Prueba'],['Mis citas','calendar',null,'Pendiente'],['Mis indicaciones','document',null,'Pendiente']]))}
+if(doctor){main.append(el('h2','sectiontitle','Gestión clínica'),grid([['Pacientes','users',selectPatient],['Historia clínica','history',medicalChart],['Evolución médica','history',()=>openEncounter(),'Prueba'],['Signos vitales','activity',()=>openEncounter('vitales'),'Prueba'],['Diagnósticos CIE-10','history',()=>openEncounter('diagnosticos'),'Prueba'],['Imagenología','imaging',()=>openEncounter('imagenes'),'Prueba'],['Otros estudios','document',()=>openEncounter('otros'),'Prueba'],['Documentos','document',()=>openEncounter('documentos'),'Prueba'],['Espacio clínico de prueba','folder',()=>openWorkspace()],['Ecografía','scan',()=>openEncounter('eco'),'Prueba'],['Nuevos registros','plus',reviewIdentity],['Control de accesos','shield',access],['Personal asistencial','users',staffManagement,'Piloto'],['Agenda','calendar',()=>openEncounter('agenda'),'Prueba'],['Tratamientos','pill',()=>openEncounter('tratamientos'),'Prueba'],['Recetas','document',()=>openEncounter('recetas'),'Prueba'],['Certificados','document',()=>openEncounter('certificados'),'Prueba'],['Firma electrónica','shield',()=>openEncounter('firma'),'Configuración segura'],['Datos profesionales','idcard',()=>professionalProfilePanel(),'Perfil privado'],['Consentimientos','check',()=>openEncounter('consentimientos'),'Prueba'],['Interconsultas','folder',()=>openEncounter('interconsultas'),'Prueba'],['Protocolos','history',()=>openEncounter('protocolos'),'Prueba'],['Administración','settings',()=>openWorkspace('administracion'),'Prueba'],['Costos','cost',()=>work(async()=>{await verified();encounterDesk.openFinance('costos')}),'Prueba'],['Precios','cost',()=>work(async()=>{await verified();encounterDesk.openFinance('precios')}),'Prueba'],['Rentabilidad','cost',()=>work(async()=>{await verified();encounterDesk.openFinance('rentabilidad')}),'Prueba'],['Seguimiento de tratamientos','activity',()=>openEncounter('seguimiento'),'Prueba'],['Indicaciones extra','document',()=>openEncounter('extras'),'Prueba'],['Cuenta','cost',()=>openEncounter('cuenta'),'Prueba'],['Órdenes de laboratorio','lab',()=>openEncounter('lab'),'Prueba'],['Finalizar consulta / documentos','document',()=>openEncounter('impresion'),'Prueba']]))}else{main.append(el('h2','sectiontitle','Mi salud'),grid([['Datos personales','user',()=>personalSetup(epoch)],['Anamnesis','history',clinicalQuestionnaire],['Mi perfil','user',()=>personalSetup(epoch)],['Mis autorizaciones','shield',patientCare],['Mis tratamientos','pill',null,'Pendiente'],['Mis estudios e informes','imaging',openPatientStudies,'Prueba'],['Mis citas','calendar',null,'Pendiente'],['Mis indicaciones','document',null,'Pendiente']]))}
 main.append(el('h2','sectiontitle',doctor?'Evaluaciones':'Mis evaluaciones'),grid(doctor?moduleItems.map(([n,i])=>[n,i,()=>openModule(n)]):patientModuleTiles()));if(!doctor)main.append(patientHistoryEntry());dash.append(side,main);host.append(dash);statusBox(host);draw(host)}
 async function staffDashboard(){
  if(state?.role!=='staff')return home();const before=epoch,s=panel('Panel asistencial');const role=state.staffRole==='nurse'?'Enfermería':'Asistente';
