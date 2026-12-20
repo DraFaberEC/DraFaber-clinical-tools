@@ -1,0 +1,102 @@
+name: Laboratory order smoke
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'lib/clinical-encounter-v2.js'
+      - 'clinical-encounter-v2.css'
+      - '.github/workflows/lab-order.yml'
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test laboratory catalog search
+        run: |
+          node --check lib/clinical-encounter-v2.js
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {searchLabItems} from './lib/clinical-encounter-v2.js';
+          assert.ok(searchLabItems('biometría hemática').flatMap(x=>x[1]).includes('Hemograma completo'));
+          assert.ok(searchLabItems('hba1c').flatMap(x=>x[1]).includes('Hemoglobina glicosilada (HbA1c)'));
+          assert.ok(searchLabItems('tiroides').flatMap(x=>x[1]).includes('TSH'));
+          assert.deepEqual(searchLabItems('zzsincoincidenciaszz'),[]);
+          JS
+      - name: Install pinned browser
+        run: |
+          mkdir -p "$RUNNER_TEMP/faber-lab-order"
+          cd "$RUNNER_TEMP/faber-lab-order"
+          npm init -y >/dev/null
+          npm install --no-audit --no-fund --save-exact playwright@1.56.1
+          npx playwright install --with-deps chromium
+      - name: Verify selections, multiple orders, printing and simulated central restore
+        run: |
+          python -m http.server 8765 --bind 127.0.0.1 > "$RUNNER_TEMP/faber-lab-order-http.log" 2>&1 &
+          SERVER=$!
+          trap 'kill "$SERVER" 2>/dev/null || true' EXIT
+          sleep 1
+          cd "$RUNNER_TEMP/faber-lab-order"
+          node --input-type=module <<'JS'
+          import {chromium} from 'playwright';
+          import assert from 'node:assert/strict';
+          const browser=await chromium.launch({headless:true});
+          try{
+            const page=await browser.newPage({viewport:{width:1440,height:1000}});
+            const errors=[];page.on('pageerror',e=>errors.push(String(e)));
+            await page.route('**/lab-order-smoke.html',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="./clinical-portal-v1.css"><link rel="stylesheet" href="./clinical-encounter-v2.css"><body class="encounter-desk-view"><main id="app"></main><script type="module">import {createEncounterDesk,DEMO_PATIENT} from "./lib/clinical-encounter-v2.js";window.server={visits:[]};window.mock=async(action,p)=>{if(action==="status")return {enabled:true};if(action==="load")return {visits:server.visits};if(action==="save"){const old=server.visits[0],v=p.visit;const row={id:v.id,visit_date:v.date,status:"draft",latest:{...v,revision:(old?.latest?.revision||0)+1,saved_at:new Date().toISOString()},vitals:[],orders:structuredClone(p.bundle.orders),procedures:p.bundle.procedures,documents:p.bundle.documents,account:p.bundle.account};server.visits=[row];return {status:"saved",revision:row.latest.revision,savedAt:row.latest.saved_at}}};window.patient=DEMO_PATIENT;window.desk=createEncounterDesk({canUse:()=>true,icon:()=>document.createElement("span"),draw:x=>document.querySelector("#app").replaceChildren(x),onExit:()=>{}});desk.open(patient,{sync:mock});window.print=()=>{window.printed=document.querySelector(".faber-print-batch")?.innerText};</script></body></html>'}));
+            await page.goto('http://127.0.0.1:8765/lab-order-smoke.html');
+            const btn=name=>page.getByRole('button',{name,exact:true});
+            const label=name=>page.getByLabel(name,{exact:true});
+            await page.getByText('Consulta y documentos · guardado central de PRUEBA',{exact:true}).waitFor();
+            await label('Motivo de consulta').fill('MOTIVO DEMO NO IMPRIMIR');
+            await label('Buscar CIE-10').fill('I10');
+            await page.locator('.desk-result-button').filter({hasText:'I10'}).first().click();
+            await page.locator('[data-desk-nav=lab]').click();
+            await btn('Generar orden').click();
+            const search=label('Buscar examen de laboratorio');
+            await search.fill('biometría hemática');
+            await page.getByRole('checkbox',{name:'Hemograma completo',exact:true}).check();
+            await search.fill('hba1c');
+            await page.getByRole('checkbox',{name:'Hemoglobina glicosilada (HbA1c)',exact:true}).check();
+            await page.getByText('2 exámenes seleccionados',{exact:true}).waitFor();
+            await page.getByRole('button',{name:'Quitar Hemograma completo',exact:true}).click();
+            await search.fill('hemograma');
+            assert.equal(await page.getByRole('checkbox',{name:'Hemograma completo',exact:true}).isChecked(),false);
+            await page.getByRole('checkbox',{name:'Hemograma completo',exact:true}).check();
+            await label('Añadir otro examen de laboratorio').fill('hemograma completo');
+            await btn('Añadir examen').click();
+            await page.getByText('Este examen ya está seleccionado.',{exact:true}).waitFor();
+            await label('Añadir otro examen de laboratorio').fill('EXAMEN PERSONALIZADO DEMO');
+            await btn('Añadir examen').click();
+            await page.getByText('3 exámenes seleccionados',{exact:true}).waitFor();
+            for(const width of [390,820,1440]){
+              await page.setViewportSize({width,height:900});
+              assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Horizontal overflow '+width);
+            }
+            await btn('Generar orden de prueba').click();
+            await page.locator('.desk-preview').getByText('EXAMEN PERSONALIZADO DEMO',{exact:true}).waitFor();
+            const preview=await page.locator('.desk-preview').innerText();
+            assert.ok(preview.includes('PACIENTE DEMO')&&preview.includes('I10')&&preview.includes('Hemograma completo')&&preview.includes('Hemoglobina glicosilada'));
+            assert.ok(!preview.includes('MOTIVO DEMO NO IMPRIMIR'));
+            assert.equal(await page.evaluate(()=>server.visits[0].orders[0].studies.length),3);
+            await btn('Generar otra orden').click();
+            await label('Buscar examen de laboratorio').fill('TSH');
+            await page.getByRole('checkbox',{name:'TSH',exact:true}).check();
+            await btn('Generar orden de prueba').click();
+            await page.locator('.desk-preview').getByText('TSH',{exact:true}).waitFor();
+            assert.equal(await page.evaluate(()=>server.visits[0].orders.length),2);
+            await btn('Imprimir todas las órdenes (2)').click();
+            const printed=await page.evaluate(()=>window.printed);
+            assert.ok(printed.includes('EXAMEN PERSONALIZADO DEMO')&&printed.includes('TSH'));
+            await page.evaluate(()=>desk.open(patient,{sync:mock},'lab'));
+            await btn('Imprimir todas las órdenes (2)').waitFor();
+            await page.locator('[data-desk-nav=impresion]').click();
+            assert.ok(await page.locator('.faber-print-choice').filter({hasText:'Orden de Laboratorio'}).count()===2);
+            assert.deepEqual(errors,[]);
+            console.log('PASS: laboratory order selection, simulated persistence and print');
+          } finally {await browser.close()}
+          JS
